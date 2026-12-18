@@ -553,6 +553,10 @@ for (const o of OPUSCAR_STYLES) {
     hi: film ? o.ink : (contrastOf(o.accent, o.paper) >= 3 && contrastOf(o.accent, o.paper) >= 3 ? o.accent : o.ink), film, gate: film, ident: true, fonts: FAMFONT[o.fam] || FAMFONT.flat };
 }
 STYLES.newsreel.name = '2. 1920s Newsreel (default)';
+{ const pol = { polished: { name: 'Polished · Light', paper: '#f7f8fb', ink: '#14171f', accent: '#2563eb' }, polishedDark: { name: 'Polished · Dark', paper: '#11141b', ink: '#eef1f7', accent: '#38bdf8' } };
+  const out = {};
+  for (const [k, v] of Object.entries(pol)) out[k] = { ...v, cat: 'Polished (clean, modern)', fam: 'polished', mid: mixHex(v.paper, v.ink, .45), hi: v.accent, film: false, gate: false, ident: true, clean: true, fonts: ['Inter', 'Inter'] };
+  const rest = { ...STYLES }; for (const k in STYLES) delete STYLES[k]; Object.assign(STYLES, out, rest); }
 
 
 // ============================================================== layout
@@ -606,7 +610,8 @@ function stateAt(song, t, TL) {
   return { ph: 'end', tb: ts - song.bars.at(-1).t1, ts };
 }
 
-function wobble(c, x0, x1, y, seed, amp = 3.5) { c.beginPath(); for (let x = x0; x <= x1; x += 6) { const yy = y + (vnoise(x * .045 + seed) - .5) * amp * 2; x === x0 ? c.moveTo(x, yy) : c.lineTo(x, yy); } c.stroke(); }
+let CLEAN = false;
+function wobble(c, x0, x1, y, seed, amp = 3.5) { if (CLEAN) { c.beginPath(); c.moveTo(x0, y); c.lineTo(x1, y); c.stroke(); return; } c.beginPath(); for (let x = x0; x <= x1; x += 6) { const yy = y + (vnoise(x * .045 + seed) - .5) * amp * 2; x === x0 ? c.moveTo(x, yy) : c.lineTo(x, yy); } c.stroke(); }
 function drawChord(c, name, cx, cy, size, color, maxW = 1e9) {
   const label = niceName(name);
   c.fillStyle = color; c.textBaseline = 'alphabetic'; c.textAlign = 'left';
@@ -1024,7 +1029,7 @@ let OV = null;
 function render(song, t, opts) {
   OV = song.lesson ? { set: new Set(song.lesson.iv.map(i => (song.lesson.rootPc + i) % 12)), root: song.lesson.rootPc } : null;
   const st = STYLES[opts.style] || STYLES.newsreel, TL = opts.TL, L = opts.layout;
-  FD = st.fonts[0] + ', serif'; FL = st.fonts[1] + ', sans-serif';
+  FD = st.clean ? 'Inter, sans-serif' : st.fonts[0] + ', serif'; FL = st.fonts[1] + ', sans-serif'; CLEAN = !!st.clean;
   const S = stateAt(song, t, TL); S.lead = TL.lead;
   ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.globalAlpha = 1;
   ctx.fillStyle = st.gate ? '#000' : st.paper; ctx.fillRect(0, 0, W, H);
@@ -1465,6 +1470,13 @@ function addEntries(list) {
 $('cat').addEventListener('click', e => { const li = e.target.closest('li'); if (!li) return; const en = CATALOG.find(x => x.id === li.dataset.id); addEntries([en]); select(songs.find(x => x.libId === en.id)); });
 $('bCatAdd').onclick = async () => { const list = shownCat(); for (let i = 0; i < list.length; i += 25) { addEntries(list.slice(i, i + 25)); status(`Added ${Math.min(i + 25, list.length)} of ${list.length}…`); progress((i + 25) / list.length); await tick(); } progress(0); if (!cur && songs.length) select(songs[0]); status(`${list.length} items in the list. Use Export all to render them.`); };
 renderCat();
+
+// reset all (two clicks: the page cannot show confirm dialogs)
+{ let armed = 0; $('bReset2').onclick = () => {
+    if (Date.now() - armed > 4000) { armed = Date.now(); $('bReset2').textContent = 'Click again to reset'; setTimeout(() => { $('bReset2').textContent = 'Reset all'; }, 4000); return; }
+    stopPlay(); try { for (const k of Object.keys(localStorage)) if (k.startsWith('ccs-')) localStorage.removeItem(k); } catch (e) { }
+    location.reload();
+  }; }
 
 // fonts, then a first frame
 await ensureFonts($('style').value);
