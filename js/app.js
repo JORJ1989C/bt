@@ -623,7 +623,7 @@ function drawChord(c, name, cx, cy, size, color, maxW = 1e9) {
   const x0 = cx - (wr + wn) / 2;
   const letter = root[0], acc = root.slice(1);
   c.font = `${size}px ${FD}`; c.fillText(letter, x0, cy);
-  if (acc) { const lw = c.measureText(letter).width; c.font = `${size * .8}px 'Segoe UI Symbol', 'Noto Sans Symbols 2', 'DejaVu Sans', serif`; c.fillText(acc, x0 + lw, cy); }
+  if (acc) { const lw = c.measureText(letter).width; c.font = CLEAN ? `${size}px ${FD}` : `${size * .8}px 'Segoe UI Symbol', 'Noto Sans Symbols 2', 'DejaVu Sans', serif`; c.fillText(acc, x0 + lw, cy); }
   c.font = `${size * .62}px ${FD}`; c.fillText(rest, x0 + wr + 2, cy - size * .1);
 }
 function drawDiagram(c, sh, x, y, ink, k = 1) {
@@ -658,12 +658,12 @@ function drawMasthead(c, r, song, S, st) {
   inRect(c, r, 1380, 180, () => {
     c.fillStyle = st.ink; c.fillRect(0, 16, 1380, 5); c.fillRect(0, 24, 1380, 2);
     c.textAlign = 'center'; c.textBaseline = 'alphabetic';
-    const T = (song.title || '').toUpperCase();
+    const T = (song.titleOv || song.title || '').toUpperCase();
     c.font = `84px ${FD}`; setLS(c, 4); const w = c.measureText(T).width; const sz = Math.min(84, 84 * 1300 / Math.max(1, w));
     c.font = `${sz}px ${FD}`; c.fillText(T, 690, 116); setLS(c, 0);
     c.fillRect(0, 138, 1380, 2);
     c.font = `600 23px ${FL}`; setLS(c, 5);
-    const deck = [song.artist ? song.artist.toUpperCase() : null, song.keyInfo.label, `${song.bpm} BPM`, `${song.bars.length} BARS`].filter(Boolean).join('  ·  ');
+    const deck = song.subOv ? [song.subOv.toUpperCase()] : [song.artist ? song.artist.toUpperCase() : null, song.keyInfo.label, `${song.bpm} BPM`, `${song.bars.length} BARS`].filter(Boolean).join('  ·  ');
     c.fillText(deck, 690, 170, 1340); setLS(c, 0);
   });
 }
@@ -697,14 +697,14 @@ function drawGrid(c, r, song, S, st) {
     });
     if (isCur) {
       const NB = song.bars[bi].beats, dots = Math.min(NB, 9);
-      for (let q = 0; q < dots; q++) {
+      for (let q = 0; q < (BOARD.beatDots ? dots : 0); q++) {
         const bx = cw - 20 - (dots - 1 - q) * 22, by = small ? 20 : 28, on = q <= S.beat;
         c.beginPath(); c.arc(bx, by, 7, 0, TAU);
         if (on) { c.fillStyle = st.paper; c.fill(); if (q === S.beat) { c.lineWidth = 3; c.strokeStyle = st.paper; c.beginPath(); c.arc(bx, by, 11 + 5 * Math.exp(-(S.tb - q * S.bt) * 6), 0, TAU); c.stroke(); } }
         else { c.lineWidth = 2.5; c.strokeStyle = st.paper; c.stroke(); }
       }
       c.strokeStyle = 'rgba(255,255,255,.92)'; c.lineWidth = 5; c.lineCap = 'round';
-      wobble(c, 14, 14 + (cw - 28) * clamp(S.tb / S.bl), ch - 11, 11 + bi * 3.1);
+      if (BOARD.underline) wobble(c, 14, 14 + (cw - 28) * clamp(S.tb / S.bl), ch - 11, 11 + bi * 3.1);
     }
     c.restore();
   }
@@ -717,7 +717,7 @@ function drawNow(c, r, song, S, st) {
     c.fillStyle = st.ink; c.textAlign = 'left'; c.font = `600 22px ${FL}`; setLS(c, 4);
     c.fillText(S.ph === 'end' ? 'FINAL CHORD' : S.ph === 'play' ? 'NOW PLAYING' : 'FIRST CHORD', 26, 42); setLS(c, 0);
     drawChord(c, chord, 140, 170, 110, st.ink, 250);
-    c.font = `400 21px ${FL}`; c.textAlign = 'center'; c.textBaseline = 'alphabetic'; setLS(c, 2); c.fillText(tonesText(chord), 140, 234, 260); setLS(c, 0);
+    if (BOARD.tones) { c.font = `600 24px ${FL}`; c.textAlign = 'center'; c.textBaseline = 'alphabetic'; setLS(c, 2); c.fillText(tonesText(chord), 140, 236, 260); setLS(c, 0); }
     if (chord !== 'N.C.') drawDiagram(c, shapeOf(song, chord), 300, 88, st.ink);
   });
 }
@@ -734,13 +734,14 @@ function drawNext(c, r, song, S, st) {
         const beats = Math.max(1, Math.round(S.toNext / S.bt));
         c.fillText(beats <= S.bar.beats ? `CHANGE IN ${beats} ${beats === 1 ? 'BEAT' : 'BEATS'}` : `CHANGE IN ${Math.round(S.toNext / S.bl)} BARS`, 26, 195); setLS(c, 0);
       } else { c.font = `400 22px ${FL}`; setLS(c, 3); c.fillText('LAST CHORD: LET IT RING', 26, 130); setLS(c, 0); }
-      c.font = `600 22px ${FL}`; c.textAlign = 'left'; setLS(c, 4); c.fillText(song.keyInfo.label, 290, 42, 450); setLS(c, 0);
-      c.font = `600 36px ${FL}`; setLS(c, 3); c.fillText(song.keyInfo.scale, 290, 96, 450); setLS(c, 0);
+      if (BOARD.scaleText) { c.font = `600 22px ${FL}`; c.textAlign = 'left'; setLS(c, 4); c.fillText(song.keyInfo.label, 290, 42, 450); setLS(c, 0);
+      c.font = `600 36px ${FL}`; setLS(c, 3); c.fillText(song.keyInfo.scale, 290, 96, 450); setLS(c, 0); }
       const secs = song.sections, si = secs.findLastIndex(s => s.bar <= S.bi), ns = secs[si + 1];
-      c.font = `400 22px ${FL}`; setLS(c, 2);
-      c.fillText(ns ? `NEXT SECTION: ${ns.name} IN ${ns.bar - S.bi} ${ns.bar - S.bi === 1 ? 'BAR' : 'BARS'}` : secs.length ? 'FINAL SECTION' : `${S.bar.num}/${S.bar.den} TIME`, 290, 136, 450); setLS(c, 0);
+      c.font = `600 22px ${FL}`; setLS(c, 2);
+      if (BOARD.sectionHint) c.fillText(ns ? `NEXT SECTION: ${ns.name} IN ${ns.bar - S.bi} ${ns.bar - S.bi === 1 ? 'BAR' : 'BARS'}` : secs.length ? 'FINAL SECTION' : `${S.bar.num}/${S.bar.den} TIME`, 290, 136, 450); setLS(c, 0);
     } else if (S.ph === 'end') { c.fillText("THAT'S THE LAST CHORD", 26, 42); setLS(c, 0); c.font = `86px ${FD}`; c.textAlign = 'center'; c.fillStyle = st.ink; c.fillText('LET IT RING', 380, 170); }
     else { c.fillText('GET READY', 26, 42); setLS(c, 0); }
+    if (!BOARD.meter) return;
     const mx = 26, my = 248, mw = 710, N = song.bars.length;
     const done = S.ph === 'play' ? S.bi + clamp(S.tb / S.bl) : S.ph === 'end' ? N : 0;
     c.fillStyle = st.ink; c.font = `600 18px ${FL}`; c.textAlign = 'left'; setLS(c, 3);
@@ -793,14 +794,14 @@ function drawLesson(c, r, song, S, st, t) {
     // text
     const tx = 924, tw = 430;
     c.textAlign = 'left'; c.textBaseline = 'alphabetic'; c.fillStyle = st.ink;
-    const row = (lbl, val, y) => { c.font = `600 15px ${FL}`; setLS(c, 3); c.fillText(lbl, tx, y); setLS(c, 0); c.font = `600 24px ${FL}`; c.fillText(val, tx, y + 28, tw); };
+    const row = (lbl, val, y) => { c.font = `600 17px ${FL}`; setLS(c, 3); c.fillText(lbl, tx, y); setLS(c, 0); c.font = `600 24px ${FL}`; c.fillText(val, tx, y + 28, tw); };
     row(L.kind === 'chord' ? 'CHORD TONES' : L.kind === 'interval' ? 'INTERVAL' : 'FORMULA', L.degText, 80);
     row('NOTES', L.notesText, 142);
     row(L.kind ? 'SHAPE' : 'POSITION', L.posLabel || `POSITION ${L.pos} · FRETS ${P.lo}–${P.hi}`, 204);
     const chN = S.ph === 'play' ? Math.floor(S.bi / L.barsPerChorus) : 0, step = Math.min(L.steps.length - 1, chN);
-    c.font = `400 17px ${FL}`; let y = 270;
-    y = wrapText(c, L.fit, tx, y, tw, 21) + 4;
-    c.font = `600 18px ${FL}`; c.fillStyle = st.film ? st.ink : (st.hi || st.ink);
+    c.font = `400 18px ${FL}`; let y = 270;
+    y = wrapText(c, L.fit, tx, y, tw, 22) + 4;
+    c.font = `600 19px ${FL}`; c.fillStyle = st.film ? st.ink : (st.hi || st.ink);
     wrapText(c, L.steps[step], tx, y, tw, 22);
     c.fillStyle = st.ink; c.font = `400 14px ${FL}`; c.fillText('Ringed in gold: notes of the chord playing now · filled: the shape to learn', 26, 406, 880);
   });
@@ -826,8 +827,8 @@ function drawInstr(c, r, song, S, st, t) {
 
     else if (tr.tuning && tr.kind !== 'keys') drawFretboard(c, area, tr, act, ts, st);
     else drawKeys(c, area, tr, act, ts, st);
-    if (tr.kind !== 'drums' && S.ph === 'play' && S.chord && S.chord !== 'N.C.' && area.h > 22) {   // chord being played, on top of the board
-      const fs2 = clamp(area.h * .5, 14, 30), lbl = niceName(S.chord), nx = S.next ? '→ ' + niceName(S.next) : '';
+    if (BOARD.chordTag && tr.kind !== 'drums' && S.ph === 'play' && S.chord && S.chord !== 'N.C.' && area.h > 22) {   // chord being played, on top of the board
+      const fs2 = clamp(area.h * .5, 14, 30), lbl = niceName(S.chord), nx = BOARD.nextTag && S.next ? '→ ' + niceName(S.next) : '';
       c.font = `${fs2}px ${FD}`; const w1 = c.measureText(lbl).width; c.font = `600 ${fs2 * .55}px ${FL}`; const w2 = nx ? c.measureText(nx).width + 12 : 0;
       const bw = w1 + w2 + 22, bh = fs2 * 1.25, bx = area.x + area.w - bw - 4, by = area.y + 2;
       c.globalAlpha = .9; c.fillStyle = st.ink; c.fillRect(bx, by, bw, bh); c.globalAlpha = 1;
@@ -847,8 +848,8 @@ function tuningName(t) {                       // t: low → high midi
   return t.map(m => NOTE_N[m % 12]).join(' ');
 }
 function drawFretboard(c, a, tr, act, ts, st) {
-  const S = tr.tuning.length, F = tr.maxFret, mono = st.film || st.fam === 'pixel';
-  const tw = Math.min(30, a.w * .03), showNums = a.h > 44, bh = a.h - (showNums ? 12 : 0);
+  const S = tr.tuning.length, F = BOARD.frets === 'auto' ? tr.maxFret : +BOARD.frets, mono = st.film || st.fam === 'pixel';
+  const tw = BOARD.tuning ? Math.min(30, a.w * .03) : 0, showNums = BOARD.fretNums && a.h > 44, bh = a.h - (showNums ? 12 : 0);
   const x0 = a.x + tw + 4, nutW = Math.max(5, bh * .08), bx = x0 + nutW, bw = a.x + a.w - bx;
   const pos = f => 1 - Math.pow(2, -f / 12), span = pos(F + .6);
   const fx = f => bx + bw * pos(f) / span;                               // real fret spacing
@@ -863,12 +864,12 @@ function drawFretboard(c, a, tr, act, ts, st) {
   c.restore();
   // inlays (pearl dots, double at 12 and 24)
   c.fillStyle = mono ? '#e9e6df' : '#f1ece0';
-  const dr = clamp((bot - top) * .09, 2.5, 6);
+  if (BOARD.inlays) { const dr = clamp((bot - top) * .09, 2.5, 6);
   for (const f of [3, 5, 7, 9, 12, 15, 17, 19, 21, 24]) if (f <= F) {
     const xx = (fx(f) + fx(f - 1)) / 2;
     if (f % 12 === 0) { c.beginPath(); c.arc(xx, top + (bot - top) * .27, dr, 0, TAU); c.arc(xx, top + (bot - top) * .73, dr, 0, TAU); c.fill(); }
     else { c.beginPath(); c.arc(xx, (top + bot) / 2, dr, 0, TAU); c.fill(); }
-  }
+  } }
   // frets (nickel)
   for (let f = 1; f <= F; f++) { const xx = fx(f); c.fillStyle = '#9a9a9a'; c.fillRect(xx - 1.5, top, 3, bot - top); c.fillStyle = 'rgba(255,255,255,.55)'; c.fillRect(xx - .5, top, 1, bot - top); }
   // nut (bone)
@@ -883,7 +884,7 @@ function drawFretboard(c, a, tr, act, ts, st) {
   // tuning: open-string names left of the nut
   c.fillStyle = st.ink; c.textAlign = 'center'; c.textBaseline = 'middle';
   const tf = clamp((bot - top) / S * .82, 7, 14); c.font = `600 ${tf}px ${FL}`;
-  for (let s = 0; s < S; s++) c.fillText(NOTE_N[tr.tuning[s] % 12], a.x + tw / 2, sy(s) + .5);
+  if (BOARD.tuning) for (let s = 0; s < S; s++) c.fillText(NOTE_N[tr.tuning[s] % 12], a.x + tw / 2, sy(s) + .5);
   // fret numbers under the board
   if (showNums) { c.fillStyle = st.ink; c.font = `600 10px ${FL}`; c.textBaseline = 'top'; for (const f of [3, 5, 7, 9, 12, 15, 17, 19, 21, 24]) if (f <= F) c.fillText(String(f), (fx(f) + fx(f - 1)) / 2, bot + 2); }
   if (OV && !tr.isDemo) {                      // lesson notes on every fretboard
@@ -907,7 +908,7 @@ function drawFretboard(c, a, tr, act, ts, st) {
     if (age < .18) { c.strokeStyle = dotFill; c.lineWidth = 2; c.beginPath(); c.arc(xx, yy, rad + age * 55, 0, TAU); c.stroke(); }
     c.fillStyle = 'rgba(0,0,0,.4)'; c.beginPath(); c.arc(xx + 1, yy + 1.5, rad, 0, TAU); c.fill();
     c.fillStyle = on ? dotFill : mixHex(dotFill, '#808080', .5); c.beginPath(); c.arc(xx, yy, rad, 0, TAU); c.fill();
-    c.fillStyle = dotText; c.font = `600 ${rad * 1.2}px ${FL}`; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText(String(n.f), xx, yy + 1);
+    c.fillStyle = dotText; c.font = `600 ${rad * 1.2}px ${FL}`; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText(BOARD.fretLabels === 'note' ? NOTE_N[n.m % 12] : String(n.f), xx, yy + 1);
     c.globalAlpha = 1;
   }
 }
@@ -1025,10 +1026,19 @@ function drawCardIdent(c, t, st, song, TL) {
   c.restore();
 }
 
+const FONT_D = Object.getOwnPropertyDescriptor(CanvasRenderingContext2D.prototype, 'font');
+let TS = 1;
+Object.defineProperty(CanvasRenderingContext2D.prototype, 'font', { configurable: true, get() { return FONT_D.get.call(this); }, set(v) { FONT_D.set.call(this, TS === 1 ? v : String(v).replace(/(\d+(?:\.\d+)?)px/, (m, n) => (n * TS).toFixed(1) + 'px')); } });
+const BOARD_DEF = { textScale: 1.25, colors: false, paper: '#f7f8fb', ink: '#14171f', accent: '#2563eb', fretLabels: 'fret', frets: 'auto', inlays: true, tuning: true, fretNums: true, chordTag: true, nextTag: true, beatDots: true, underline: true, tones: true, scaleText: true, meter: true, sectionHint: true, film: true };
+const BOARD = { ...BOARD_DEF };
+try { Object.assign(BOARD, JSON.parse(localStorage.getItem('ccs-board') || '{}')); } catch (e) { }
 let OV = null;
-function render(song, t, opts) {
+function render(song, t, opts) { TS = BOARD.textScale; try { return render0(song, t, opts); } finally { TS = 1; } }
+function render0(song, t, opts) {
   OV = song.lesson ? { set: new Set(song.lesson.iv.map(i => (song.lesson.rootPc + i) % 12)), root: song.lesson.rootPc } : null;
-  const st = STYLES[opts.style] || STYLES.newsreel, TL = opts.TL, L = opts.layout;
+  let st = STYLES[opts.style] || STYLES.newsreel; const TL = opts.TL, L = opts.layout;
+  if (BOARD.colors) st = { ...st, paper: BOARD.paper, ink: BOARD.ink, accent: BOARD.accent, mid: mixHex(BOARD.paper, BOARD.ink, .45), hi: BOARD.accent, film: false, gate: false, fam: 'polished' };
+  if (!BOARD.film && st.film) st = { ...st, film: false, gate: false };
   FD = st.clean ? 'Inter, sans-serif' : st.fonts[0] + ', serif'; FL = st.fonts[1] + ', sans-serif'; CLEAN = !!st.clean;
   const S = stateAt(song, t, TL); S.lead = TL.lead;
   ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.globalAlpha = 1;
@@ -1151,6 +1161,7 @@ function select(s) {
 }
 function renderSide() {
   const s = cur; if (!s) return;
+  if ($('bTitle')) { $('bTitle').value = s.titleOv || ''; $('bSub').value = s.subOv || ''; }
   $('audName').textContent = s.audioFile ? s.audioFile.name : 'none (synthesized band)'; $('audOff').value = s.audioOffset || 0; $('bAudDel').disabled = !s.audioFile;
   const L = layoutFor(s);
   $('panels').innerHTML = PANELS.map(([k, n]) => `<label class="chk"><input type="checkbox" data-p="${k}" ${L[k].on ? 'checked' : ''}> ${n}</label>`).join('');
@@ -1454,7 +1465,8 @@ function loadGen(entry) {
   return song;
 }
 const CAT_LABEL = { xmas: '240 Christmas carols (public domain)', pattern: '500 melodic patterns through scales', and: '500 Andalusian cadence songs', lesson: '500 scale lessons', blues: '500 blues progressions', bluegrass: '500 bluegrass progressions', jazz: '500 jazz progressions', interval: '500 interval lessons', chord: '500 chord lessons' };
-const catOf = e => e.type === 'prog' ? e.cat : e.type;
+const catOf = e => e.type === 'prog' ? e.cat : e.type === 'song' ? 'song:' + e.cat : e.type;
+for (const c of ['pop', 'rock', 'funk', 'reggae', 'bossa', 'lofi', 'country', 'metal', 'cinematic', 'rumba']) { const e = CATALOG.find(x => x.type === 'song' && x.cat === c); CAT_LABEL['song:' + c] = `50 ${e.label} songs`; }
 for (const [k, v] of Object.entries(CAT_LABEL)) { const o = document.createElement('option'); o.value = k; o.textContent = v; $('libCat').append(o); }
 function shownCat() { const c = $('libCat').value, q = $('libQ').value.trim().toLowerCase().split(/\s+/).filter(Boolean); return CATALOG.filter(e => catOf(e) === c && q.every(w => e.search.includes(w))); }
 function renderCat() {
@@ -1470,6 +1482,32 @@ function addEntries(list) {
 $('cat').addEventListener('click', e => { const li = e.target.closest('li'); if (!li) return; const en = CATALOG.find(x => x.id === li.dataset.id); addEntries([en]); select(songs.find(x => x.libId === en.id)); });
 $('bCatAdd').onclick = async () => { const list = shownCat(); for (let i = 0; i < list.length; i += 25) { addEntries(list.slice(i, i + 25)); status(`Added ${Math.min(i + 25, list.length)} of ${list.length}…`); progress((i + 25) / list.length); await tick(); } progress(0); if (!cur && songs.length) select(songs[0]); status(`${list.length} items in the list. Use Export all to render them.`); };
 renderCat();
+
+// board settings
+{
+  const B = $('board'), save = () => { try { localStorage.setItem('ccs-board', JSON.stringify(BOARD)); } catch (e) { } drawPreview(); };
+  const chk = (k, n) => `<label class="chk"><input type="checkbox" data-b="${k}" ${BOARD[k] ? 'checked' : ''}> ${n}</label>`;
+  B.innerHTML = `<label class="chk" for="bTS">Text size <input type="range" id="bTS" min="0.8" max="1.8" step="0.05" value="${BOARD.textScale}" style="flex:1"> <b id="bTSv">${Math.round(BOARD.textScale * 100)}%</b></label>
+    <div class="row"><label class="chk"><input type="checkbox" data-b="colors" ${BOARD.colors ? 'checked' : ''}> Own colours</label>
+    <input type="color" id="bPaper" value="${BOARD.paper}" aria-label="Background colour"> <input type="color" id="bInk" value="${BOARD.ink}" aria-label="Text colour"> <input type="color" id="bAcc" value="${BOARD.accent}" aria-label="Highlight colour"></div>
+    ${chk('film', 'Film effects (newsreel styles)')}
+    <div class="row"><label for="bFrets">Frets</label><select id="bFrets"><option value="auto">Auto</option><option>12</option><option>15</option><option>17</option><option>22</option><option>24</option></select>
+    <label for="bFL">Dots show</label><select id="bFL"><option value="fret">Fret numbers</option><option value="note">Note names</option></select></div>
+    ${chk('inlays', 'Fret inlays')}${chk('tuning', 'Tuning names')}${chk('fretNums', 'Fret numbers under boards')}${chk('chordTag', 'Chord name on boards')}${chk('nextTag', 'Next chord on boards')}
+    ${chk('beatDots', 'Beat dots')}${chk('underline', 'Bar progress line')}${chk('tones', 'Chord tones')}${chk('scaleText', 'Key and scale')}${chk('sectionHint', 'Next-section hint')}${chk('meter', 'Song progress bar')}
+    <div class="row"><input type="text" id="bTitle" placeholder="Title (this song)" style="flex:1" aria-label="Title for this song"></div>
+    <div class="row"><input type="text" id="bSub" placeholder="Subtitle (this song)" style="flex:1" aria-label="Subtitle for this song"></div>
+    <div class="row"><button id="bBoardReset">Default board</button></div>`;
+  $('bFrets').value = BOARD.frets; $('bFL').value = BOARD.fretLabels;
+  B.addEventListener('change', e => { const k = e.target.dataset.b; if (k) { BOARD[k] = e.target.checked; save(); } });
+  $('bTS').oninput = () => { BOARD.textScale = +$('bTS').value; $('bTSv').textContent = Math.round(BOARD.textScale * 100) + '%'; save(); };
+  for (const [id, k] of [['bPaper', 'paper'], ['bInk', 'ink'], ['bAcc', 'accent']]) $(id).oninput = () => { BOARD[k] = $(id).value; save(); };
+  $('bFrets').onchange = () => { BOARD.frets = $('bFrets').value; save(); };
+  $('bFL').onchange = () => { BOARD.fretLabels = $('bFL').value; save(); };
+  $('bTitle').oninput = () => { if (cur) { cur.titleOv = $('bTitle').value; drawPreview(); } };
+  $('bSub').oninput = () => { if (cur) { cur.subOv = $('bSub').value; drawPreview(); } };
+  $('bBoardReset').onclick = () => { Object.assign(BOARD, BOARD_DEF); try { localStorage.removeItem('ccs-board'); } catch (e) { } location.reload(); };
+}
 
 // reset all (two clicks: the page cannot show confirm dialogs)
 { let armed = 0; $('bReset2').onclick = () => {

@@ -159,7 +159,29 @@ const PROG_CATS = {
     styles: [['swing'], ['swing', [170, 210]], ['bossa'], ['ballad', [60, 72]], ['lofi'], ['funk'], ['shuffle'], ['swing', [96, 116]], ['bossa', [140, 156]], ['lofi', [70, 80]]],
   },
 };
+const SONG_CATS = {
+  pop: ['Pop', [['Axis I–V–vi–IV', 'I|V|vi|IV|I|V|vi|IV'], ['Doo-wop I–vi–IV–V', 'I|vi|IV|V|I|vi|IV|V'], ['Sensitive vi–IV–I–V', 'vi|IV|I|V|vi|IV|I|V'], ['Lift I–IV–vi–V', 'I|IV|vi|V|I|IV|vi|V'], ['Pre-chorus ii–IV–I–V', 'ii|IV|I|V|ii|IV|V|V']], ['ballad', 'lofi']],
+  rock: ['Rock', [['Classic I–IV–V', 'I5|IV5|V5|IV5|I5|IV5|V5|V5'], ['Mixolydian I–bVII–IV', 'I5|bVII5|IV5|I5|I5|bVII5|IV5|I5'], ['Minor riff i–bVI–bVII', 'i5|bVI5|bVII5|i5|i5|bVI5|bVII5|V5', true], ['Anthem I–V–vi–IV', 'I5|V5|vi|IV5|I5|V5|IV5|IV5'], ['Power ballad vi–IV–I–V', 'vi|IV|I|V|vi|IV|V|V']], ['rock', 'metal']],
+  funk: ['Funk', [['One-chord groove', 'I9|I9|I9|I9|IV9|IV9|I9|I9'], ['Minor funk i7–IV7', 'i7|IV7|i7|IV7|i7|IV7|bVII7|IV7', true], ['Dominant vamp I7–bVII7', 'I7|bVII7|I7|bVII7|IV7|IV7|I7|V7'], ['Disco ii7–V7', 'ii7|V7|ii7|V7|iii7|vi7|ii7|V7'], ['Funk blues', 'I9|IV9|I9|I9|IV9|IV9|I9|V9']], ['funk', 'lofi']],
+  reggae: ['Reggae', [['One-drop I–IV', 'I|IV|I|IV|I|IV|V|IV'], ['Minor roots i–iv', 'i|iv|i|iv|i|iv|v|i', true], ['Lovers rock I–vi–IV–V', 'I|vi|IV|V|I|vi|IV|V'], ['Steppers i–bVII', 'i|bVII|i|bVII|i|bVII|bVI|bVII', true], ['Ska I–IV–V', 'I|IV|V|IV|I|IV|V|I']], ['reggae', 'rock']],
+  bossa: ['Bossa Nova', [['Major ii–V–I', 'ii7|V7|Imaj7|Imaj7|ii7|V7|Imaj7|vi7'], ['Minor bossa', 'i7|i7|iv7|iv7|iiø|V7|i7|i7', true], ['I–II7–ii–V', 'Imaj7|Imaj7|II7|II7|ii7|bII7|Imaj7|Imaj7'], ['Descending maj7', 'Imaj7|vii7 III7|vi7|V7|IVmaj7|iv7|iii7|ii7 V7'], ['Samba I–vi–ii–V', 'Imaj7|vi7|ii7|V7|Imaj7|vi7|ii7|V7']], ['bossa', 'lofi']],
+  lofi: ['Lo-fi', [['ii–V–I–vi', 'ii7|V7|Imaj7|vi7|ii7|V7|Imaj7|vi7'], ['Minor iv–i drift', 'i7|iv7|i7|iv7|bVImaj7|V7|i7|i7', true], ['IVmaj7–iii7 loop', 'IVmaj7|iii7|ii7|Imaj7|IVmaj7|iii7|ii7|V7'], ['Neo-soul vi–ii–V–I', 'vi9|ii9|V9|Imaj7|vi9|ii9|V9|Imaj7'], ['Dorian vamp', 'i7|IV7|i7|IV7|i7|IV7|bVII7|IV7', true]], ['lofi', 'ballad']],
+  country: ['Country', [['Three-chord I–IV–V', 'I|IV|V|I|I|IV|V|I'], ['Ballad I–iii–IV–V', 'I|iii|IV|V|I|iii|IV|I'], ['Honky-tonk I–I7–IV–V', 'I|I7|IV|IV|V|V|I|I'], ['Outlaw I–bVII–IV', 'I|bVII|IV|I|I|bVII|IV|V'], ['Two-step I–V–IV', 'I|V|IV|I|I|V|IV|I']], ['country', 'bluegrass']],
+  metal: ['Metal', [['Phrygian chug', 'i5|bII5|i5|bII5|i5|bII5|bVII5|bII5', true], ['Minor gallop', 'i5|bVI5|bVII5|i5|i5|bVI5|V5|V5', true], ['Doom i–bVI–V', 'i5|i5|bVI5|V5|i5|i5|bVI5|V5', true], ['Power i–bIII–bVII', 'i5|bIII5|bVII5|bVI5|i5|bIII5|bVII5|V5', true], ['Thrash i–bII–bVII', 'i5|bII5|bVII5|i5|i5|bII5|bVII5|V5', true]], ['metal', 'rock']],
+  cinematic: ['Cinematic Western', [['Desert i–bVII–bVI–V', 'i|bVII|bVI|V|i|bVII|bVI|V', true], ['Showdown i–iv–V', 'i|iv|i|V|i|iv|V|i', true], ['Prairie I–IV–I–V', 'I|IV|I|V|I|IV|V|I'], ['Lament i–bVI–bIII–bVII', 'i|bVI|bIII|bVII|i|bVI|V|V', true], ['Sunset I–iii–IV–iv', 'I|iii|IV|iv|I|iii|IV|V']], ['western', 'bolero']],
+  rumba: ['Flamenco Rumba', [['Andalusian i–bVII–bVI–V', 'i|bVII|bVI|V|i|bVII|bVI|V', true], ['Phrygian V–bVI', 'V|bVI|V|bVI|iv|bVI|V|V', true], ['Rumba i–iv–V', 'i|iv|V|i|i|iv|V|V', true], ['Gipsy i–bVII–bVI–V7', 'i|bVII|bVI|V7|iv|i|V7|i', true], ['Bulerías bVI–V', 'bVI|V|bVI|V|bVII|bVI|V|V', true]], ['rumba', 'tango']],
+};
 const MAJ_KEYS = [7, 2, 9, 0, 5, 10, 4, 3, 11, 8, 6, 1];
+for (const [cat, [label, forms, styles]] of Object.entries(SONG_CATS)) {
+  for (let i = 0; i < 50; i++) {
+    const fo = i % 5, sti = Math.floor(i / 5) % 2, k = Math.floor(i / 10), [fname, fstr, minor] = forms[fo], bandId = styles[sti], band = BANDS[bandId];
+    const pc = (minor ? MINOR_KEYS : MAJ_KEYS)[(k * 5 + fo * 7 + sti * 3) % 12], sharps = minor ? minorSharps(pc) : [7, 2, 9, 4, 11, 6].includes(pc);
+    const bpm = band.bpm[0] + ((i * 7) % (band.bpm[1] - band.bpm[0] + 1)), key = pretty(nm(pc, '', sharps));
+    const title = `${PLACES[(i * 3 + cat.length) % 20]} ${WORDS[(i * 7 + cat.length * 3) % 25]}`;
+    CATALOG.push({ type: 'song', cat, label, n: i + 1, id: cat + 'song' + (i + 1), pc, st: bandId, form: fstr, fname, bpm, sharps, minor: !!minor,
+      title: `${title} (${label} · ${key}${minor ? ' minor' : ''})`, sub: `${label} song · ${fname} · ${band.name} · ${bpm} BPM`, search: `${cat} ${label} song ${title} ${fname} ${key} ${band.name}`.toLowerCase() });
+  }
+}
 for (const [cat, C] of Object.entries(PROG_CATS)) {
   for (let i = 0; i < C.count; i++) {
     const st = i % 10, fo = Math.floor(i / 10) % 10, k = Math.floor(i / 100) * (cat === 'bluegrass' ? 1 : 1);
@@ -451,6 +473,16 @@ export function makeSong(e, shapesFor, ptArg) {
     const hm = [0, 2, 3, 5, 7, 8, 11].map(i => pretty(d[(e.pc + i) % 12])).join('  ');
     return generate({ title: e.title, artist: e.sub, fileName: `Andalusian ${String(e.n).padStart(3, '0')} - ${e.title}.gen`, bpm: e.bpm, band, sections: secs,
       keyInfo: { label: `${k} MINOR · ANDALUSIAN`, scale: hm, sharps }, key: { pc: e.pc, minor: true }, seed: 1000 + e.n, shapesFor });
+  }
+  if (e.type === 'song') {
+    const band = BANDS[e.st], form = expand(R(e.form), e.pc, e.sharps), barSec = (band.nb || 4) * 60 / e.bpm, d = e.sharps ? SH : FLT, k = pretty(d[e.pc]);
+    const vm = genMelody(form, e.pc, e.minor, 2300 + e.n * 13 + e.cat.length), bForm = [...form.slice(4), ...form.slice(0, 4)], cm = genMelody(bForm, e.pc, e.minor, 3300 + e.n * 13 + e.cat.length);
+    const reps = Math.max(2, Math.min(5, Math.round((180 / barSec - 8) / (form.length * 2))));
+    const secs = [{ name: 'INTRO', bars: form.slice(0, 4), sparse: true, dyn: .8 }];
+    for (let r = 0; r < reps; r++) { const solo = reps > 2 && r === reps - 2; secs.push({ name: solo ? 'SOLO (YOUR TURN)' : 'VERSE', bars: form, crash: r > 0, dyn: .85, mel: solo ? null : vm }); secs.push({ name: 'CHORUS', bars: bForm, crash: true, dyn: 1, mel: cm }); }
+    secs.push({ name: 'OUTRO', bars: form.slice(0, 4), dyn: .9, mel: vm.slice(0, 4) }, { name: 'END', bars: [[form[0][0]]], final: true });
+    return generate({ title: e.title, artist: e.sub, fileName: `${e.label} ${String(e.n).padStart(2, '0')} - ${e.title.replace(/[()·]/g, '')}.gen`, bpm: e.bpm, band, sections: secs,
+      keyInfo: { label: `${k} ${e.minor ? 'MINOR' : 'MAJOR'}`, scale: (e.minor ? NMIN : MAJ).map(i => pretty(d[(e.pc + i) % 12])).join('  '), sharps: e.sharps }, key: { pc: e.pc, minor: e.minor }, seed: 31000 + e.n * 11 + e.cat.length, shapesFor });
   }
   if (e.type === 'prog') {
     const C = PROG_CATS[e.cat], [fname, fstr] = C.forms[e.fo], band = { ...BANDS[e.st] };

@@ -52,6 +52,8 @@
   <div class="row">
     <select id="style" aria-label="Style"></select>
   </div>
+  <h2>Board</h2>
+  <div id="board"></div>
   <h2>Layout</h2>
   <div class="row">
     <select id="preset" aria-label="Layout preset">
@@ -80,7 +82,7 @@
   <p class="note">Recipes and effects follow EasyMix Studio's MIDI Polish. They apply to synthesized sound, not to your own MP3/WAV.</p>
   <h2>Export</h2>
   <div class="row">
-    <select id="res" aria-label="Resolution"><option value="1280x720">720p</option><option value="1920x1080">1080p</option></select>
+    <select id="res" aria-label="Resolution"><option value="1920x1080" selected>1080p</option><option value="1280x720">720p</option></select>
     <select id="fps" aria-label="Frame rate"><option>24</option><option>30</option><option>12</option></select>
     <label class="chk"><input type="checkbox" id="ident" checked> Intro ident</label>
     <select id="maxLen" aria-label="Maximum video length"><option value="300" selected>Max 5:00 per video</option><option value="600">Max 10:00</option><option value="0">Full length</option></select>
