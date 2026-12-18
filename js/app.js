@@ -749,7 +749,7 @@ function drawInstr(c, r, song, S, st, t) {
     c.fillStyle = st.paper; c.textAlign = 'left'; c.textBaseline = 'middle';
     const fs = clamp(lh * .28, 11, 22);
     c.font = `600 ${fs}px ${FL}`; setLS(c, 2); c.fillText(tr.name.toUpperCase(), x + 12, y + lh * (lh > 50 ? .4 : .5), labW - 20); setLS(c, 0);
-    if (lh > 50) { c.font = `400 ${fs * .75}px ${FL}`; c.fillText(tr.kind === 'drums' ? 'DRUMS' : tr.tuning && tr.kind !== 'keys' ? `${tr.tuning.length}-STRING ${tr.kind.toUpperCase()}` : 'KEYS', x + 12, y + lh * .68, labW - 20); }
+    if (lh > 50) { c.font = `400 ${fs * .75}px ${FL}`; c.fillText(tr.kind === 'drums' ? 'DRUMS' : tr.tuning && tr.kind !== 'keys' ? `${tr.tuning.length}-STRING · ${tuningName(tr.tuning)}` : 'KEYS', x + 12, y + lh * .68, labW - 20); }
     const area = { x: x + labW + 14, y: y + 6, w: w - labW - 26, h: lh - 12 };
     const act = notesIn(tr, ts - .25, ts + .001);
     if (tr.kind === 'drums') drawKit(c, area, act, ts, st);
@@ -758,28 +758,68 @@ function drawInstr(c, r, song, S, st, t) {
     c.restore();
   });
 }
+const NOTE_N = ['C', 'C♯', 'D', 'E♭', 'E', 'F', 'F♯', 'G', 'A♭', 'A', 'B♭', 'B'];
+function tuningName(t) {                       // t: low → high midi
+  const iv = t.slice(1).map((m, i) => m - t[i]).join(','), low = NOTE_N[t[0] % 12], hi = t.at(-1);
+  const std6 = '5,5,5,4,5', dropped = '7,5,5,4,5';
+  const std = { 4: '5,5,5', 5: '5,5,5,5', 6: std6, 7: '5,5,5,5,4,5', 8: '5,5,5,5,5,4,5' }[t.length];
+  if (iv === std) { const stdLow = { 4: 28, 5: 23, 6: 40, 7: 35, 8: 30 }[t.length]; const sh = ((t[0] - stdLow) % 12 + 12) % 12; return sh === 0 ? 'STANDARD' : `${low} STANDARD`; }
+  if (t.length === 6 && iv === dropped) return `DROP ${low}`;
+  return t.map(m => NOTE_N[m % 12]).join(' ');
+}
 function drawFretboard(c, a, tr, act, ts, st) {
-  const S = tr.tuning.length, F = tr.maxFret, nutW = Math.min(40, a.w * .04);
-  const fx = f => a.x + nutW + (a.w - nutW) * (f / (F + .5));
-  const sy = s => a.y + a.h * (S === 1 ? .5 : (1 - s / (S - 1)) * .86 + .07);
-  c.strokeStyle = st.mid; c.lineWidth = 1.2;
-  for (let f = 1; f <= F; f++) { c.beginPath(); c.moveTo(fx(f) - (fx(1) - fx(0)) / 2, a.y); c.lineTo(fx(f) - (fx(1) - fx(0)) / 2, a.y + a.h); c.stroke(); }
-  c.fillStyle = st.mid; c.globalAlpha = .45;
-  for (const f of [3, 5, 7, 9, 12, 15, 17, 19, 21, 24]) if (f <= F) { const xx = (fx(f) + fx(f - 1)) / 2, rr = Math.min(4, a.h * .04); if (f === 12 || f === 24) { c.beginPath(); c.arc(xx, a.y + a.h * .3, rr, 0, TAU); c.arc(xx, a.y + a.h * .7, rr, 0, TAU); c.fill(); } else { c.beginPath(); c.arc(xx, a.y + a.h / 2, rr, 0, TAU); c.fill(); } }
-  c.globalAlpha = 1; c.fillStyle = st.ink; c.fillRect(a.x + nutW - 6, a.y, 5, a.h);
-  for (let s = 0; s < S; s++) { c.strokeStyle = st.ink; c.lineWidth = .8 + (S - 1 - (S - 1 - s)) * 0 + (1 - s / S) * 1.6; c.beginPath(); c.moveTo(a.x, sy(s)); c.lineTo(a.x + a.w, sy(s)); c.stroke(); }
-  const rad = clamp(a.h * .86 / Math.max(1, S - 1) * .62, 7, 15);
+  const S = tr.tuning.length, F = tr.maxFret, mono = st.film || st.fam === 'pixel';
+  const tw = Math.min(30, a.w * .03), showNums = a.h > 44, bh = a.h - (showNums ? 12 : 0);
+  const x0 = a.x + tw + 4, nutW = Math.max(5, bh * .08), bx = x0 + nutW, bw = a.x + a.w - bx;
+  const pos = f => 1 - Math.pow(2, -f / 12), span = pos(F + .6);
+  const fx = f => bx + bw * pos(f) / span;                               // real fret spacing
+  const top = a.y + 2, bot = a.y + bh - 2;
+  const sy = s => S === 1 ? (top + bot) / 2 : bot - (bot - top) * (s + .5) / S;   // high string on top
+  // wood
+  const wood = mono ? ['#5a5753', '#3f3d3a'] : ['#6a4329', '#3f2615'];
+  const g = c.createLinearGradient(0, top, 0, bot); g.addColorStop(0, wood[1]); g.addColorStop(.5, wood[0]); g.addColorStop(1, wood[1]);
+  c.fillStyle = g; c.fillRect(bx, top, bw, bot - top);
+  c.save(); c.beginPath(); c.rect(bx, top, bw, bot - top); c.clip(); c.lineWidth = 1;
+  for (let i = 0; i < 9; i++) { const yy = top + (bot - top) * hash(i * 3.3 + S); c.strokeStyle = `rgba(0,0,0,${.12 + hash(i) * .12})`; c.beginPath(); c.moveTo(bx, yy); for (let x = bx; x <= bx + bw; x += 40) c.lineTo(x, yy + Math.sin(x * .01 + i) * 1.6); c.stroke(); }
+  c.restore();
+  // inlays (pearl dots, double at 12 and 24)
+  c.fillStyle = mono ? '#e9e6df' : '#f1ece0';
+  const dr = clamp((bot - top) * .09, 2.5, 6);
+  for (const f of [3, 5, 7, 9, 12, 15, 17, 19, 21, 24]) if (f <= F) {
+    const xx = (fx(f) + fx(f - 1)) / 2;
+    if (f % 12 === 0) { c.beginPath(); c.arc(xx, top + (bot - top) * .27, dr, 0, TAU); c.arc(xx, top + (bot - top) * .73, dr, 0, TAU); c.fill(); }
+    else { c.beginPath(); c.arc(xx, (top + bot) / 2, dr, 0, TAU); c.fill(); }
+  }
+  // frets (nickel)
+  for (let f = 1; f <= F; f++) { const xx = fx(f); c.fillStyle = '#9a9a9a'; c.fillRect(xx - 1.5, top, 3, bot - top); c.fillStyle = 'rgba(255,255,255,.55)'; c.fillRect(xx - .5, top, 1, bot - top); }
+  // nut (bone)
+  c.fillStyle = '#ece3cf'; c.fillRect(x0, top - 1, nutW, bot - top + 2);
+  // strings: wound on the low side, gauge by pitch
+  for (let s = 0; s < S; s++) {
+    const yy = sy(s), lowness = 1 - s / Math.max(1, S - 1), wound = tr.tuning[s] < 56;
+    const lw = .8 + lowness * (tr.kind === 'bass' ? 2.6 : 1.8);
+    c.strokeStyle = 'rgba(0,0,0,.45)'; c.lineWidth = lw + 1; c.beginPath(); c.moveTo(x0, yy + 1); c.lineTo(a.x + a.w, yy + 1); c.stroke();
+    c.strokeStyle = wound ? (mono ? '#cfcac0' : '#d8c08f') : '#eeeeee'; c.lineWidth = lw; c.beginPath(); c.moveTo(x0, yy); c.lineTo(a.x + a.w, yy); c.stroke();
+  }
+  // tuning: open-string names left of the nut
+  c.fillStyle = st.ink; c.textAlign = 'center'; c.textBaseline = 'middle';
+  const tf = clamp((bot - top) / S * .82, 7, 14); c.font = `600 ${tf}px ${FL}`;
+  for (let s = 0; s < S; s++) c.fillText(NOTE_N[tr.tuning[s] % 12], a.x + tw / 2, sy(s) + .5);
+  // fret numbers under the board
+  if (showNums) { c.fillStyle = st.ink; c.font = `600 10px ${FL}`; c.textBaseline = 'top'; for (const f of [3, 5, 7, 9, 12, 15, 17, 19, 21, 24]) if (f <= F) c.fillText(String(f), (fx(f) + fx(f - 1)) / 2, bot + 2); }
+  // played notes
+  const rad = clamp((bot - top) / S * .46, 6, 14);
+  const dotFill = mono ? '#f4f1ea' : (st.accent || '#d33'), dotText = mono ? '#1d1d1d' : '#fff';
   for (const n of act) {
     if (n.s == null) continue;
-    const end = n.t + n.d, on = ts <= end, fade = on ? 1 : 1 - (ts - end) / .25;
-    if (fade <= 0) continue;
-    const xx = n.f === 0 ? a.x + nutW * .45 : fx(n.f) - (fx(1) - fx(0)) / 2 + (fx(1) - fx(0)) * .5 - (fx(1) - fx(0)) * .5, yy = sy(n.s);
-    const x2 = n.f === 0 ? xx : (fx(n.f) + fx(n.f - 1)) / 2;
+    const end = n.t + n.d, on = ts <= end, fade = on ? 1 : 1 - (ts - end) / .25; if (fade <= 0) continue;
+    const xx = n.f === 0 ? x0 + nutW / 2 : (fx(n.f) + fx(n.f - 1)) / 2 + (fx(n.f) - fx(n.f - 1)) * .18, yy = sy(n.s);
     c.globalAlpha = fade;
     const age = ts - n.t;
-    if (age < .18) { c.strokeStyle = st.ink; c.lineWidth = 2; c.beginPath(); c.arc(x2, yy, rad + age * 60, 0, TAU); c.stroke(); }
-    c.fillStyle = on ? st.ink : st.mid; c.beginPath(); c.arc(x2, yy, rad, 0, TAU); c.fill();
-    if (rad >= 7) { c.fillStyle = st.paper; c.font = `600 ${rad * 1.25}px ${FL}`; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText(String(n.f), x2, yy + 1); }
+    if (age < .18) { c.strokeStyle = dotFill; c.lineWidth = 2; c.beginPath(); c.arc(xx, yy, rad + age * 55, 0, TAU); c.stroke(); }
+    c.fillStyle = 'rgba(0,0,0,.4)'; c.beginPath(); c.arc(xx + 1, yy + 1.5, rad, 0, TAU); c.fill();
+    c.fillStyle = on ? dotFill : mixHex(dotFill, '#808080', .5); c.beginPath(); c.arc(xx, yy, rad, 0, TAU); c.fill();
+    c.fillStyle = dotText; c.font = `600 ${rad * 1.2}px ${FL}`; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText(String(n.f), xx, yy + 1);
     c.globalAlpha = 1;
   }
 }
