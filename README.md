@@ -1,0 +1,56 @@
+# Chord Chart Studio
+
+Turn MIDI and Guitar Pro files into play-along chord chart videos, right in the browser, and export them as MP4.
+
+## What it does
+
+- **Import** MIDI (`.mid`, `.midi`) and Guitar Pro (`.gp3`, `.gp4`, `.gp5`, `.gpx`, `.gp`) files: one at a time, many at once, or a whole folder (button or drag and drop).
+- **Chords**: read from a `Song Sheet.txt` in the same folder (the format used by the Favs Progressions and Relaxation & Meditation packs), otherwise detected bar by bar from the notes. Every bar's chord can be edited. Two chords in a bar split it.
+- **Every instrument animated**: guitars and basses on fretboards with the exact string and fret from the tab (any number of strings and any tuning), drums on a kit, keys and synths on a keyboard. Each instrument can be shown or hidden.
+- **Guitar diagrams**: a playable voicing is generated for every chord. Click ‹ › to pick another voicing.
+- **Layout editor**: press *Edit layout* and drag or resize any panel (masthead, chord grid, now playing, next up, place card, instruments). There are presets: Chord chart, Chord chart + instruments, Instruments only. Layouts are remembered.
+- **99 styles** from the Lemo-Opuscar library (newsreel, chalkboard, blueprint, pixel RPG, neon, risograph, watercolor, art deco, CRT terminal…). The default is the 1920s Newsreel look.
+- **Sound**: the band is synthesized from the file with a real soundfont (GeneralUser GS by default, or the lighter Sonivox). Humanize and the "make it not sound like MIDI" polish recipes follow EasyMix Studio's MIDI Polish: Make MIDI Sound Real, Concert Hall Piano, Cozy Warm Room, Vintage Synth on Tape, Wide Orchestral, Soft Glass, Live Band Feel. Each effect can also be adjusted by hand.
+- **Your own audio**: an MP3/WAV with the same name as the MIDI/GP file is used automatically, or attach one to any song and set an offset. The chart still follows the MIDI/GP timing.
+- **Export**: MP4 (H.264 + AAC, or Opus where AAC isn't available) at 720p or 1080p, 12/24/30 fps. *Export all* does a whole batch.
+- **Examples**: the Chopin pack (40 GP3 + 40 MIDI with its Song Sheet, plus four MP3s) is built in under *Load an example…*.
+
+Everything runs locally in the browser. No files are uploaded anywhere.
+
+## Put it on GitHub Pages
+
+1. Copy everything in this folder to the root of your repository (keep the folders: `css`, `js`, `vendor`, `soundfonts`, `fonts`, `examples`).
+2. Commit and push.
+3. In the repository go to **Settings → Pages**, set **Source: Deploy from a branch**, branch `main`, folder `/ (root)`, and save.
+4. Open `https://<your-user>.github.io/<repo>/` after a minute.
+
+The `.nojekyll` file makes GitHub serve every file as-is.
+
+To try it on your computer, serve the folder with any static web server (opening `index.html` straight from disk won't work, because browsers block modules on `file://`):
+
+```
+python -m http.server 8000
+```
+
+then open http://localhost:8000.
+
+## Browser support
+
+Export uses WebCodecs: Chrome and Edge (recommended), Safari 17+, recent Firefox. Very long pieces (30 minutes and more) need plenty of memory; 720p is lighter than 1080p.
+
+## Files
+
+| Path | What |
+|---|---|
+| `index.html`, `css/`, `js/app.js` | the app |
+| `js/styles.js` | the 99 Lemo-Opuscar style palettes and families |
+| `vendor/alphatab.core.mjs` | alphaTab 1.9.0 (Guitar Pro import, MIDI generation, synthesizer), MPL-2.0. Changed: the importer's 1,000-bar and 100-beat safety limits are raised, so long Guitar Pro files load |
+| `vendor/tonejs-midi.mjs` | @tonejs/midi 2.0.28 (MIDI import), MIT |
+| `vendor/mp4-muxer.mjs` | mp4-muxer 5.2.2, MIT |
+| `soundfonts/GeneralUser-GS.sf2` | GeneralUser GS 2.0.3 by S. Christian Collins (license in `soundfonts/GeneralUser-GS-LICENSE.txt`) |
+| `soundfonts/sonivox.sf2` | Sonivox EAS soundfont (Apache-2.0) |
+| `fonts/` | style fonts from Fontsource / Google Fonts (SIL Open Font License) |
+| `examples/chopin/` | Favs Progressions Vol. 1, Pack 003 (Chopin) |
+
+Styles are after the Lemo-Opuscar style library: https://github.com/lemomo-ai/lemo-opuscar
+Sound polish is after EasyMix Studio by Jack Orville Rose Jr.
