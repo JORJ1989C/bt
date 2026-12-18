@@ -1,4 +1,5 @@
 import { OPUSCAR_STYLES } from './styles.js';
+import { CATALOG, makeSong } from './library.js';
 // ============================================================== libraries
 const at = await import('../vendor/alphatab.core.mjs');
 at.Logger.logLevel = at.LogLevel.Error;
@@ -168,7 +169,7 @@ function finishSong(song) {
   for (const tr of song.tracks) if (tr.kind !== 'drums') for (const n of tr.notes) kh[n.m % 12] += n.d;
   song.key = song.key ?? keyFromHist(kh);
   song.keyInfo = keyInfo(song.key);
-  detectChords(song);
+  if (song.presetChords) song.chords = song.presetChords; else detectChords(song);
   buildPages(song);
 }
 
@@ -416,7 +417,7 @@ function midiFromTone(mid) {
   const progs = new Set();
   for (const t of mid.tracks) {
     const ch = t.channel ?? 0;
-    if (!progs.has(ch) && ch !== 9) { tr.addEvent(new at.midi.ProgramChangeEvent(0, 0, ch, t.instrument.number)); progs.add(ch); }
+    if (!progs.has(ch)) { tr.addEvent(new at.midi.ProgramChangeEvent(0, 0, ch, ch === 9 ? 0 : t.instrument.number)); progs.add(ch); }
     for (const [num, list] of Object.entries(t.controlChanges || {})) if ([7, 10, 11, 64, 91, 93].includes(+num)) for (const cc of list) tr.addEvent(new at.midi.ControlChangeEvent(0, cc.ticks, ch, +num, Math.round(cc.value * 127)));
     for (const pb of (t.pitchBends || [])) { const v = Math.round((pb.value + 1) * 8192); tr.addEvent(new at.midi.PitchBendEvent(0, pb.ticks, ch, Math.max(0, Math.min(16383, v)))); }
     for (const n of t.notes) {
@@ -434,13 +435,13 @@ async function synthAudio(song, rate, onProg) {
   const synth = new at.synth.AlphaSynth(out, 500);
   const opt = new at.synth.AudioExportOptions(); opt.soundFonts = [sf]; opt.sampleRate = rate; opt.masterVolume = 1;
   let midi, trans = new Map();
-  if (song.audioSrc.type === 'gp') { midi = song.audioSrc.midi; trans = song.audioSrc.gen.transpositionPitches; } else midi = midiFromTone(song.audioSrc.mid);
+  if (song.audioSrc.type === 'gp') { midi = song.audioSrc.midi; trans = song.audioSrc.gen.transpositionPitches; } else if (song.audioSrc.type === 'gen') midi = song.audioSrc.midi; else midi = midiFromTone(song.audioSrc.mid);
   midi = humanizeMidi(midi, SND.human / 100);
   const exp = synth.exportAudio(opt, midi, [], trans);
   const chunks = []; let n = 0, ch, k = 0;
   while ((ch = exp.render(2000))) { chunks.push(ch.samples); n += ch.samples.length; if (++k % 10 === 0) { onProg?.(ch.currentTime / ch.endTime); await tick(); } }
   const frames = n / 2, L = new Float32Array(frames + Math.round(rate * 1.5)), R = new Float32Array(L.length);
-  let o = 0; for (const c of chunks) { for (let i = 0; i < c.length; i += 2) { L[o] = c[i]; R[o] = c[i + 1]; o++; } }
+  let o = 0; for (const c of chunks) { for (let i = 0; i < c.length; i += 2) { const l = c[i], r = c[i + 1]; L[o] = Number.isFinite(l) ? l : 0; R[o] = Number.isFinite(r) ? r : 0; o++; } }
   const a = { rate, L, R };
   await polish(a, onProg);
   return a;
@@ -548,16 +549,18 @@ STYLES.newsreel.name = '2. 1920s Newsreel (default)';
 
 
 // ============================================================== layout
-const PANELS = [['masthead', 'Masthead'], ['grid', 'Chord grid'], ['now', 'Now playing + diagram'], ['next', 'Next up + scale'], ['place', 'Place card'], ['instr', 'Instruments']];
+const PANELS = [['masthead', 'Masthead'], ['grid', 'Chord grid'], ['now', 'Now playing + diagram'], ['next', 'Next up + scale'], ['place', 'Place card'], ['instr', 'Instruments'], ['lesson', 'Lesson neck + notes']];
 const PRESETS = {
   chart: { masthead: { x: 50, y: 110, w: 1380, h: 180, on: true }, grid: { x: 50, y: 290, w: 1380, h: 450, on: true }, now: { x: 50, y: 770, w: 590, h: 280, on: true }, next: { x: 670, y: 770, w: 760, h: 280, on: true }, place: { x: 48, y: 56, w: 420, h: 58, on: true }, instr: { x: 50, y: 620, w: 1380, h: 440, on: false } },
   band: { masthead: { x: 50, y: 74, w: 1380, h: 126, on: true }, grid: { x: 50, y: 204, w: 1380, h: 214, on: true }, now: { x: 50, y: 432, w: 418, h: 198, on: true }, next: { x: 492, y: 432, w: 562, h: 198, on: true }, place: { x: 48, y: 12, w: 420, h: 58, on: true }, instr: { x: 50, y: 646, w: 1380, h: 420, on: true } },
+  lesson: { masthead: { x: 50, y: 74, w: 1380, h: 126, on: true }, grid: { x: 50, y: 204, w: 1380, h: 214, on: true }, now: { x: 50, y: 432, w: 418, h: 198, on: true }, next: { x: 492, y: 432, w: 562, h: 198, on: true }, place: { x: 48, y: 12, w: 420, h: 58, on: true }, instr: { x: 1070, y: 432, w: 360, h: 198, on: false }, lesson: { x: 50, y: 646, w: 1380, h: 420, on: true } },
   instr: { masthead: { x: 50, y: 74, w: 1380, h: 126, on: true }, grid: { x: 50, y: 204, w: 1380, h: 120, on: false }, now: { x: 50, y: 210, w: 300, h: 142, on: true }, next: { x: 370, y: 210, w: 404, h: 142, on: true }, place: { x: 48, y: 12, w: 420, h: 58, on: true }, instr: { x: 50, y: 370, w: 1380, h: 690, on: true } },
 };
 let LAYOUTS = {}; try { LAYOUTS = JSON.parse(localStorage.getItem('ccs-layouts') || '{}'); } catch (e) { LAYOUTS = {}; }
 const saveLayouts = () => { try { localStorage.setItem('ccs-layouts', JSON.stringify(LAYOUTS)); } catch (e) { } };
-function presetFor(song) { const p = $('preset').value; if (p !== 'auto') return p; if (!song || song.kind !== 'gp') return 'chart'; const lanes = song.tracks.filter(t => t.visible).length; return lanes > 5 ? 'instr' : lanes ? 'band' : 'chart'; }
-function layoutFor(song) { const p = presetFor(song); return LAYOUTS[p] || (LAYOUTS[p] = JSON.parse(JSON.stringify(PRESETS[p]))); }
+for (const k of Object.keys(PRESETS)) if (!PRESETS[k].lesson) PRESETS[k].lesson = { x: 50, y: 646, w: 1380, h: 420, on: false };
+function presetFor(song) { const p = $('preset').value; if (p !== 'auto') return p; if (song?.lesson) return 'lesson'; if (song?.kind === 'gen') return 'band'; if (!song || song.kind !== 'gp') return 'chart'; const lanes = song.tracks.filter(t => t.visible).length; return lanes > 5 ? 'instr' : lanes ? 'band' : 'chart'; }
+function layoutFor(song) { const p = presetFor(song); const L = LAYOUTS[p] || (LAYOUTS[p] = JSON.parse(JSON.stringify(PRESETS[p]))); for (const k of Object.keys(PRESETS[p])) if (!L[k]) L[k] = JSON.parse(JSON.stringify(PRESETS[p][k])); return L; }
 
 // ============================================================== renderer
 const W = 1920, H = 1080, GW = 1480, GX = 220;
@@ -735,6 +738,61 @@ function drawNext(c, r, song, S, st) {
   });
 }
 
+function wrapText(c, text, x, y, maxW, lh) { const words = text.split(' '); let line = '', yy = y; for (const w of words) { const t2 = line ? line + ' ' + w : w; if (c.measureText(t2).width > maxW && line) { c.fillText(line, x, yy); line = w; yy += lh; } else line = t2; } if (line) c.fillText(line, x, yy); return yy + lh; }
+function drawLesson(c, r, song, S, st, t) {
+  const L = song.lesson, mono = st.film || st.fam === 'pixel';
+  inRect(c, r, 1380, 420, () => {
+    c.fillStyle = st.paper; c.fillRect(0, 0, 1380, 420);
+    c.strokeStyle = st.ink; c.lineWidth = 4; c.strokeRect(0, 0, 1380, 420); c.lineWidth = 1.5; c.strokeRect(7, 7, 1366, 406);
+    c.fillStyle = st.ink; c.textAlign = 'left'; c.textBaseline = 'alphabetic'; c.font = `600 22px ${FL}`; setLS(c, 4);
+    const kindLbl = { interval: 'INTERVAL LESSON', chord: 'CHORD LESSON' }[L.kind] || 'SCALE LESSON';
+    c.fillText(`${kindLbl} · ${L.root} ${L.scaleName.toUpperCase()}`.replace(`${L.root} ${L.root}`, L.root), 26, 42, 860); setLS(c, 0);
+    const x0 = 64, y0 = 74, w = 820, h = 250, F = 15, TUNS = [40, 45, 50, 55, 59, 64];
+    const span = 1 - Math.pow(2, -(F + .6) / 12), fx = f => x0 + w * (1 - Math.pow(2, -f / 12)) / span, sy = s => y0 + h - h * (s + .5) / 6;
+    const wood = mono ? ['#5a5753', '#3f3d3a'] : ['#6a4329', '#3f2615'];
+    const g = c.createLinearGradient(0, y0, 0, y0 + h); g.addColorStop(0, wood[1]); g.addColorStop(.5, wood[0]); g.addColorStop(1, wood[1]); c.fillStyle = g; c.fillRect(x0, y0, w, h);
+    const P = L.position || { lo: 0, hi: 0, notes: [] };
+    if (P.notes.length) { c.fillStyle = 'rgba(255,214,90,.16)'; const xa = P.lo <= 0 ? x0 - 30 : fx(P.lo - 1), xb = fx(Math.max(P.hi, 0)); c.fillRect(xa, y0, xb - xa, h); }
+    c.fillStyle = '#efe9dc';
+    for (const f of [3, 5, 7, 9, 12, 15]) { const xx = (fx(f) + fx(f - 1)) / 2; if (f === 12) { c.beginPath(); c.arc(xx, y0 + h * .3, 6, 0, TAU); c.arc(xx, y0 + h * .7, 6, 0, TAU); c.fill(); } else { c.beginPath(); c.arc(xx, y0 + h / 2, 6, 0, TAU); c.fill(); } }
+    for (let f = 1; f <= F; f++) { const xx = fx(f); c.fillStyle = '#9a9a9a'; c.fillRect(xx - 1.5, y0, 3, h); c.fillStyle = 'rgba(255,255,255,.5)'; c.fillRect(xx - .5, y0, 1, h); }
+    c.fillStyle = '#ece3cf'; c.fillRect(x0 - 8, y0 - 1, 8, h + 2);
+    for (let s2 = 0; s2 < 6; s2++) { const yy = sy(s2), lw = .8 + (1 - s2 / 5) * 1.8; c.strokeStyle = TUNS[s2] < 56 ? (mono ? '#cfcac0' : '#d8c08f') : '#eee'; c.lineWidth = lw; c.beginPath(); c.moveTo(x0 - 8, yy); c.lineTo(x0 + w, yy); c.stroke(); }
+    c.fillStyle = st.ink; c.font = `600 15px ${FL}`; c.textAlign = 'center'; c.textBaseline = 'middle';
+    for (let s2 = 0; s2 < 6; s2++) c.fillText(NOTE_N[TUNS[s2] % 12], x0 - 26, sy(s2));
+    c.textBaseline = 'top'; c.font = `600 13px ${FL}`; for (const f of [3, 5, 7, 9, 12, 15]) c.fillText(String(f), (fx(f) + fx(f - 1)) / 2, y0 + h + 6);
+    // chord tones of the chord now sounding
+    const pc0 = S.ph === 'play' ? parseChord(S.chord) : null, ctSet = new Set(pc0 ? QUAL[pc0.q][0].map(i => (pc0.pc + i) % 12) : []);
+    const set = new Set(L.iv.map(i => (L.rootPc + i) % 12)), inPos = new Map(P.notes.map(n => [n.s + ':' + n.f, n]));
+    const demo = song.tracks.find(x => x.isDemo), sounding = new Set();
+    if (demo) for (const n of notesIn(demo, (t - (S.lead ?? 0)) - .02, (t - (S.lead ?? 0)) + .001)) sounding.add(n.s + ':' + n.f);
+    const rootCol = mono ? '#ffffff' : (st.accent || '#c0392b');
+    for (let s2 = 0; s2 < 6; s2++) for (let f = 0; f <= F; f++) {
+      const m = TUNS[s2] + f, pc = m % 12; if (!set.has(pc)) continue;
+      const deg = ((pc - L.rootPc) % 12 + 12) % 12, xx = f === 0 ? x0 - 14 : (fx(f) + fx(f - 1)) / 2, yy = sy(s2), key = s2 + ':' + f, here = inPos.has(key), isRoot = deg === 0;
+      if (here) {
+        const on = sounding.has(key);
+        if (on) { c.fillStyle = 'rgba(255,214,90,.55)'; c.beginPath(); c.arc(xx, yy, 21, 0, TAU); c.fill(); }
+        c.fillStyle = isRoot ? rootCol : '#f3efe6'; c.beginPath(); c.arc(xx, yy, 14, 0, TAU); c.fill();
+        c.fillStyle = isRoot && !mono ? '#fff' : '#1d1d1d'; c.font = `600 13px ${FL}`; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText(L.degName[deg] ?? '', xx, yy + 1);
+      } else { c.strokeStyle = isRoot ? rootCol : 'rgba(243,239,230,.55)'; c.lineWidth = 2; c.beginPath(); c.arc(xx, yy, 7, 0, TAU); c.stroke(); }
+      if (ctSet.has(pc)) { c.strokeStyle = '#ffd35a'; c.lineWidth = 3; c.beginPath(); c.arc(xx, yy, here ? 18 : 10, 0, TAU); c.stroke(); }
+    }
+    // text
+    const tx = 924, tw = 430;
+    c.textAlign = 'left'; c.textBaseline = 'alphabetic'; c.fillStyle = st.ink;
+    const row = (lbl, val, y) => { c.font = `600 15px ${FL}`; setLS(c, 3); c.fillText(lbl, tx, y); setLS(c, 0); c.font = `600 24px ${FL}`; c.fillText(val, tx, y + 28, tw); };
+    row(L.kind === 'chord' ? 'CHORD TONES' : L.kind === 'interval' ? 'INTERVAL' : 'FORMULA', L.degText, 80);
+    row('NOTES', L.notesText, 142);
+    row(L.kind ? 'SHAPE' : 'POSITION', L.posLabel || `POSITION ${L.pos} · FRETS ${P.lo}–${P.hi}`, 204);
+    const chN = S.ph === 'play' ? Math.floor(S.bi / L.barsPerChorus) : 0, step = Math.min(2, chN);
+    c.font = `400 17px ${FL}`; let y = 270;
+    y = wrapText(c, L.fit, tx, y, tw, 21) + 4;
+    c.font = `600 18px ${FL}`; c.fillStyle = st.film ? st.ink : (st.hi || st.ink);
+    wrapText(c, L.steps[step], tx, y, tw, 22);
+    c.fillStyle = st.ink; c.font = `400 14px ${FL}`; c.fillText('Ringed in gold: notes of the chord playing now · filled: the shape to learn', 26, 406, 880);
+  });
+}
 function drawInstr(c, r, song, S, st, t) {
   const ts = t - (S.lead ?? 0);
   const lanes = song.tracks.filter(tr => tr.visible);
@@ -947,6 +1005,7 @@ function render(song, t, opts) {
     if (L.now.on) drawNow(p, L.now, song, S, st);
     if (L.next.on) drawNext(p, L.next, song, S, st);
     if (L.instr.on) drawInstr(p, L.instr, song, S, st, t);
+    if (L.lesson.on && song.lesson) drawLesson(p, L.lesson, song, S, st, t);
   }
   if (st.film) filmLook(p, t); else famFX(p, t, st);
   const wx = st.film ? (vnoise(t * 7.3) - .5) * 3.2 : 0, wy = st.film ? (vnoise(t * 5.1 + 40) - .5) * 4.4 : 0;
@@ -1189,7 +1248,7 @@ async function exportSong(s, label = '') {
   await ensureFonts($('style').value);
   const vc = await pickVideoCodec(w, h, fps), ac = await pickAudioCodec();
   const audio = await songAudio(s, 48000);
-  const o = opts(s), TL = o.TL, LIM = Math.min(TL.DUR, window.__ccsMaxT || 1e9), N = Math.ceil(LIM * fps);
+  const o = opts(s), TL = o.TL, LIM = Math.min(TL.DUR, window.__ccsMaxT || 1e9, (+$('maxLen').value || 1e9) + TL.lead), N = Math.ceil(LIM * fps), FADE = LIM < TL.DUR - .5 ? 3 : 0;
   const target = new MP4.ArrayBufferTarget();
   const muxer = new MP4.Muxer({ target, fastStart: 'in-memory', firstTimestampBehavior: 'offset', video: { codec: vc.mux, width: w, height: h, frameRate: fps }, audio: ac ? { codec: ac.mux, numberOfChannels: 2, sampleRate: 48000 } : undefined });
   let err = null;
@@ -1202,7 +1261,7 @@ async function exportSong(s, label = '') {
     for (let i = 0; i < total; i += step) {
       const n = Math.min(step, total - i), data = new Float32Array(n * 2);
       const offS = Math.round((s.audioOffset || 0) * 48000);
-      for (let k = 0; k < n; k++) { const j = i + k - lead - offS; if (j >= 0 && j < audio.L.length) { data[k] = audio.L[j]; data[n + k] = audio.R[j]; } }
+      for (let k = 0; k < n; k++) { const j = i + k - lead - offS; if (j >= 0 && j < audio.L.length) { const g = FADE ? Math.min(1, (LIM - (i + k) / 48000) / FADE) : 1; data[k] = audio.L[j] * g; data[n + k] = audio.R[j] * g; } }
       const ad = new AudioData({ format: 'f32-planar', sampleRate: 48000, numberOfFrames: n, numberOfChannels: 2, timestamp: Math.round(i / 48000 * 1e6), data });
       aenc.encode(ad); ad.close();
       if (aenc.encodeQueueSize > 20) await new Promise(r => setTimeout(r, 1));
@@ -1215,6 +1274,7 @@ async function exportSong(s, label = '') {
     if (stopFlag) throw new Error('stopped');
     if (err) throw err;
     const t = i / fps; render(s, t, o);
+    if (FADE && t > LIM - FADE) { ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.fillStyle = `rgba(0,0,0,${clamp((t - (LIM - FADE)) / FADE)})`; ctx.fillRect(0, 0, W, H); }
     octx.drawImage(cv, 0, 0, w, h);
     const fr = new VideoFrame(oc, { timestamp: Math.round(i * 1e6 / fps), duration: Math.round(1e6 / fps) });
     venc.encode(fr, { keyFrame: i % (fps * 2) === 0 }); fr.close();
@@ -1329,9 +1389,47 @@ $('inAud').onchange = e => { const f = e.target.files[0]; e.target.value = ''; i
 $('bAudDel').onclick = () => { if (!cur) return; cur.audioFile = null; cur._audio = null; cur._audioKind = null; stopPlay(); renderSide(); renderLib(); };
 $('audOff').onchange = () => { if (!cur) return; cur.audioOffset = +$('audOff').value || 0; stopPlay(); drawPreview(); };
 
+
+// ============================================================== built-in library (generated songs and lessons)
+function loadGen(entry) {
+  const g = makeSong(entry, shapesFor), spb = 60 / g.bpm, PPQ = 480, sec = tk => tk / PPQ * spb;
+  const song = { fileName: g.fileName, title: g.title, artist: g.artist, kind: 'gen', bars: [], sections: g.sections, tracks: [], bpm: g.bpm, key: g.key, lesson: g.lesson, libId: entry.id,
+    presetChords: g.chords.map(bar => bar.map((n, i) => ({ beat: Math.floor(i * g.nb / bar.length), name: n }))), voice: g.voice || {} };
+  for (let b = 0; b < g.chords.length; b++) song.bars.push({ t0: b * g.nb * spb, t1: (b + 1) * g.nb * spb, beats: g.nb, num: g.nb, den: 4 });
+  for (const td of g.tracks) song.tracks.push({ name: td.name, kind: td.kind, tuning: td.tuning, isDemo: td.isDemo, notes: g.notes.filter(n => n.ch === td.ch).map(n => ({ t: sec(n.tick), d: Math.max(.04, sec(n.dur)), m: n.m, v: n.vel, s: n.s, f: n.f })) });
+  const mf = new at.midi.MidiFile(); mf.division = PPQ; const tr = new at.midi.MidiTrack(); mf.tracks.push(tr);
+  const ev = [new at.midi.TempoChangeEvent(0, Math.round(6e7 / g.bpm))];
+  for (const c2 of g.channels) { ev.push(new at.midi.ProgramChangeEvent(0, 0, c2.ch, c2.prog)); ev.push(new at.midi.ControlChangeEvent(0, 0, c2.ch, 7, c2.vol)); ev.push(new at.midi.ControlChangeEvent(0, 0, c2.ch, 91, Math.min(127, c2.rev ?? 40))); }
+  let end = 0;
+  for (const n of g.notes) { ev.push(new at.midi.NoteOnEvent(0, n.tick, n.ch, n.m, clamp(Math.round(n.vel * 127), 1, 127))); ev.push(new at.midi.NoteOffEvent(0, n.tick + Math.max(1, n.dur), n.ch, n.m, 0)); end = Math.max(end, n.tick + n.dur); }
+  ev.push(new at.midi.EndOfTrackEvent(0, end + PPQ * 4));
+  ev.sort((a, b) => a.tick - b.tick); tr.events = ev;
+  song.audioSrc = { type: 'gen', midi: mf };
+  finishSong(song);
+  song.keyInfo = g.keyInfo;
+  return song;
+}
+const CAT_LABEL = { and: '500 Andalusian cadence songs', lesson: '500 scale lessons', blues: '500 blues progressions', bluegrass: '500 bluegrass progressions', jazz: '500 jazz progressions', interval: '500 interval lessons', chord: '500 chord lessons' };
+const catOf = e => e.type === 'prog' ? e.cat : e.type;
+for (const [k, v] of Object.entries(CAT_LABEL)) { const o = document.createElement('option'); o.value = k; o.textContent = v; $('libCat').append(o); }
+function shownCat() { const c = $('libCat').value, q = $('libQ').value.trim().toLowerCase().split(/\s+/).filter(Boolean); return CATALOG.filter(e => catOf(e) === c && q.every(w => e.search.includes(w))); }
+function renderCat() {
+  const list = shownCat();
+  $('cat').innerHTML = list.slice(0, 500).map(e => `<li data-id="${e.id}">${e.n}. ${esc(e.title)}<small>${esc(e.sub)}</small></li>`).join('');
+  $('catN').textContent = `${list.length} shown`;
+}
+$('libCat').onchange = renderCat; $('libQ').oninput = renderCat;
+function addEntries(list) {
+  for (const e of list) { if (songs.some(x => x.libId === e.id)) continue; const s = loadGen(e); s.id = songs.length; songs.push(s); }
+  renderLib();
+}
+$('cat').addEventListener('click', e => { const li = e.target.closest('li'); if (!li) return; const en = CATALOG.find(x => x.id === li.dataset.id); addEntries([en]); select(songs.find(x => x.libId === en.id)); });
+$('bCatAdd').onclick = async () => { const list = shownCat(); for (let i = 0; i < list.length; i += 25) { addEntries(list.slice(i, i + 25)); status(`Added ${Math.min(i + 25, list.length)} of ${list.length}…`); progress((i + 25) / list.length); await tick(); } progress(0); if (!cur && songs.length) select(songs[0]); status(`${list.length} items in the list. Use Export all to render them.`); };
+renderCat();
+
 // fonts, then a first frame
 await ensureFonts($('style').value);
 ctx.fillStyle = '#000'; ctx.fillRect(0, 0, W, H);
 ctx.fillStyle = '#e6e6e6'; ctx.font = `64px ${FD}`; ctx.textAlign = 'center'; ctx.fillText('CHORD CHART STUDIO', W / 2, H / 2 - 20);
 ctx.font = `600 30px ${FL}`; ctx.fillStyle = '#9e978a'; ctx.fillText('IMPORT A MIDI OR GUITAR PRO FILE TO BEGIN', W / 2, H / 2 + 40);
-window.__ccs = { addFiles, songs, exportSong, render, opts, select, get cur() { return cur; } };
+window.__ccs = { addFiles, songs, exportSong, render, opts, select, loadGen, addEntries, CATALOG, get cur() { return cur; } };

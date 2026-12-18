@@ -20,6 +20,10 @@ aside,section.stage{background:var(--panel);border:1px solid var(--line);border-
 .drop{border:2px dashed var(--line);border-radius:8px;padding:14px;text-align:center;color:var(--mute);font-size:14px}
 .drop.on{border-color:var(--acc);color:var(--ink)}
 .row{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin:8px 0}
+#cat{list-style:none;margin:6px 0 0;padding:0;max-height:34vh;overflow:auto;border:1px solid var(--line);border-radius:6px}
+#cat li{padding:6px 10px;cursor:pointer;font-size:14px;border-bottom:1px solid var(--line)}
+#cat li:hover{background:var(--bg)}
+#cat li small{display:block;color:var(--mute);font-size:12px}
 #lib{list-style:none;margin:10px 0 0;padding:0;max-height:52vh;overflow:auto}
 #lib li{padding:8px 10px;border-radius:6px;cursor:pointer;border:1px solid transparent;font-size:14px}
 #lib li.sel{border-color:var(--ink);background:var(--bg)}

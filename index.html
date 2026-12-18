@@ -24,6 +24,12 @@
   <input type="file" id="inFiles" multiple accept=".mid,.midi,.gp3,.gp4,.gp5,.gpx,.gp,.mp3,.wav,.ogg,.m4a,.flac" hidden>
   <input type="file" id="inFolder" webkitdirectory multiple hidden>
   <div class="row"><select id="examples" aria-label="Examples"><option value="">Load an example…</option></select></div>
+  <h2>Library</h2>
+  <div class="row"><select id="libCat" aria-label="Library category" style="flex:1"></select></div>
+  <div class="row"><input type="text" id="libQ" placeholder="Search: key, style, scale…" aria-label="Search the library" style="flex:1"></div>
+  <ul id="cat"></ul>
+  <div class="row"><button id="bCatAdd">Add all shown</button><span class="note" id="catN"></span></div>
+  <h2>Your list</h2>
   <ul id="lib"></ul>
   <p class="note" id="libNote">No files yet.</p>
 </aside>
@@ -52,6 +58,7 @@
       <option value="chart">Chord chart</option>
       <option value="band">Chord chart + instruments</option>
       <option value="instr">Instruments only</option>
+      <option value="lesson">Lesson (neck + notes)</option>
     </select>
     <button id="bReset">Reset layout</button>
   </div>
@@ -73,6 +80,7 @@
     <select id="res" aria-label="Resolution"><option value="1280x720">720p</option><option value="1920x1080">1080p</option></select>
     <select id="fps" aria-label="Frame rate"><option>24</option><option>30</option><option>12</option></select>
     <label class="chk"><input type="checkbox" id="ident" checked> Intro ident</label>
+    <select id="maxLen" aria-label="Maximum video length"><option value="300" selected>Max 5:00 per video</option><option value="600">Max 10:00</option><option value="0">Full length</option></select>
   </div>
   <h2>Audio for this song</h2>
   <p class="note">Chart and instruments are built from the MIDI/Guitar Pro file. The video can play its synthesized band, or your own recording.</p>
