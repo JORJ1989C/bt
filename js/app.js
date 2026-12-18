@@ -160,7 +160,8 @@ function finishSong(song) {
     tr.maxD = tr.notes.reduce((m, n) => Math.max(m, n.d), 0);
     if (tr.kind === 'guitar' || tr.kind === 'bass' || tr.kind === 'strings') tr.maxFret = Math.max(12, Math.min(24, tr.notes.reduce((m, n) => Math.max(m, n.f ?? 0), 0)));
     if (tr.kind === 'keys' || !tr.tuning) { const ms = tr.notes.map(n => n.m); tr.lo = Math.floor((Math.min(...ms, 60) - 0) / 12) * 12; tr.hi = Math.ceil((Math.max(...ms, 71) + 1) / 12) * 12 - 1; }
-    tr.visible = tr.notes.length > 0;
+    tr.visible = tr.notes.length > 0; tr.play = true;
+    tr.role = tr.role || (tr.kind === 'drums' ? 'drums' : tr.kind === 'bass' ? 'bass' : /melod|lead|solo|vocal|voice/i.test(tr.name) ? 'melody' : tr.kind === 'keys' && /pad|string|choir|organ|synth/i.test(tr.name) ? 'pad' : 'comp');
   }
   song.tracks = song.tracks.filter(t => t.notes.length);
   song.end = Math.max(song.bars.at(-1)?.t1 ?? 0, ...song.tracks.map(t => t.notes.length ? t.notes.at(-1).t + t.notes.at(-1).d : 0));
@@ -255,7 +256,7 @@ function loadGP(bytes, fileName) {
     for (const st of tr.staves) {
       const tuning = st.tuning?.length ? [...st.tuning].reverse() : null;      // low → high
       const kind = kindFor(tr.playbackInfo.program, st.isPercussion, tuning?.length);
-      const T = { name: (tr.name || 'Track ' + (tr.index + 1)).trim() + (tr.staves.length > 1 ? ' ' + (st.index + 1) : ''), kind, tuning: st.isPercussion ? null : tuning, notes: [] };
+      const T = { name: (tr.name || 'Track ' + (tr.index + 1)).trim() + (tr.staves.length > 1 ? ' ' + (st.index + 1) : ''), kind, tuning: st.isPercussion ? null : tuning, notes: [], chs: [tr.playbackInfo.primaryChannel, tr.playbackInfo.secondaryChannel] };
       const last = new Map();
       for (const mbl of mbls) {
         const bar = st.bars[mbl.masterBar.index]; if (!bar) continue;
@@ -317,7 +318,7 @@ function loadMIDI(bytes, fileName) {
     const prog = tr.instrument.number;
     let kind = kindFor(prog, isPerc, (prog >= 24 && prog <= 39) ? 6 : 0);
     const tuning = kind === 'bass' ? [28, 33, 38, 43] : kind === 'guitar' ? [40, 45, 50, 55, 59, 64] : null;
-    const T = { name: (tr.name || tr.instrument.name || 'Track ' + (i + 1)).trim(), kind, tuning, notes: [] };
+    const T = { name: (tr.name || tr.instrument.name || 'Track ' + (i + 1)).trim(), kind, tuning, notes: [], chs: [tr.channel ?? 0] };
     for (const n of tr.notes) T.notes.push({ t: tt(n.ticks), d: Math.max(.04, tt(n.ticks + n.durationTicks) - tt(n.ticks)), m: n.midi, v: n.velocity });
     if (tuning) assignFrets(T);
     song.tracks.push(T);
@@ -363,6 +364,9 @@ const RECIPES = {
   band: { name: 'Live Band Feel', v: { soften: 55, drift: 2, glue: 55, roomSize: 18, roomWet: 20 } },
 };
 const SND = { font: 'gugs', recipe: 'real', human: 35, fx: {} };
+const INC = { melody: true, comp: true, bass: true, pad: true, drums: true };
+try { Object.assign(INC, JSON.parse(localStorage.getItem('ccs-inc') || '{}')); } catch (e) { }
+const shown = tr => tr.visible && INC[tr.role] !== false, played = tr => tr.play !== false && INC[tr.role] !== false;
 try { Object.assign(SND, JSON.parse(localStorage.getItem('ccs-sound') || '{}')); } catch (e) { }
 function applyRecipe(id) { SND.recipe = id; SND.fx = Object.fromEntries(FX.map(f => [f[0], RECIPES[id].v[f[0]] ?? 0])); }
 if (!SND.fx || !Object.keys(SND.fx).length) applyRecipe(SND.recipe in RECIPES ? SND.recipe : 'real');
@@ -436,6 +440,9 @@ async function synthAudio(song, rate, onProg) {
   const opt = new at.synth.AudioExportOptions(); opt.soundFonts = [sf]; opt.sampleRate = rate; opt.masterVolume = 1;
   let midi, trans = new Map();
   if (song.audioSrc.type === 'gp') { midi = song.audioSrc.midi; trans = song.audioSrc.gen.transpositionPitches; } else if (song.audioSrc.type === 'gen') midi = song.audioSrc.midi; else midi = midiFromTone(song.audioSrc.mid);
+  const mute = new Set(song.tracks.filter(t => !played(t)).flatMap(t => t.chs || []));
+  for (const t of song.tracks) if (played(t)) for (const c of t.chs || []) mute.delete(c);
+  if (mute.size) { const out2 = new at.midi.MidiFile(); out2.division = midi.division; out2.format = midi.format; out2.tickShift = midi.tickShift; const t2 = new at.midi.MidiTrack(); out2.tracks.push(t2); t2.events = midi.events.filter(e => !((e instanceof at.midi.NoteOnEvent || e instanceof at.midi.NoteOffEvent) && mute.has(e.channel))); midi = out2; }
   midi = humanizeMidi(midi, SND.human / 100);
   const exp = synth.exportAudio(opt, midi, [], trans);
   const chunks = []; let n = 0, ch, k = 0;
@@ -521,7 +528,7 @@ async function decodeFile(file, rate) {
   return { rate: buf.sampleRate, L: new Float32Array(L), R: new Float32Array(R) };
 }
 async function songAudio(song, rate = 48000) {
-  const want = $('useAudio').checked && song.audioFile ? 'file:' + song.audioFile.name + song.audioFile.size : 'synth:' + sndKey();
+  const want = $('useAudio').checked && song.audioFile ? 'file:' + song.audioFile.name + song.audioFile.size : 'synth:' + sndKey() + song.tracks.map(t => played(t) ? 1 : 0).join('');
   if (song._audio && song._audioKind === want && song._audio.rate === rate) return song._audio;
   song._audio = null;
   status(want.startsWith('file') ? `Decoding ${song.audioFile.name}…` : 'Preparing the band…');
@@ -559,7 +566,7 @@ const PRESETS = {
 let LAYOUTS = {}; try { LAYOUTS = JSON.parse(localStorage.getItem('ccs-layouts') || '{}'); } catch (e) { LAYOUTS = {}; }
 const saveLayouts = () => { try { localStorage.setItem('ccs-layouts', JSON.stringify(LAYOUTS)); } catch (e) { } };
 for (const k of Object.keys(PRESETS)) if (!PRESETS[k].lesson) PRESETS[k].lesson = { x: 50, y: 646, w: 1380, h: 420, on: false };
-function presetFor(song) { const p = $('preset').value; if (p !== 'auto') return p; if (song?.lesson) return 'lesson'; if (song?.kind === 'gen') return 'band'; if (!song || song.kind !== 'gp') return 'chart'; const lanes = song.tracks.filter(t => t.visible).length; return lanes > 5 ? 'instr' : lanes ? 'band' : 'chart'; }
+function presetFor(song) { const p = $('preset').value; if (p !== 'auto') return p; if (song?.lesson) return 'lesson'; if (song?.kind === 'gen') return 'band'; if (!song || song.kind !== 'gp') return 'chart'; const lanes = song.tracks.filter(shown).length; return lanes > 5 ? 'instr' : lanes ? 'band' : 'chart'; }
 function layoutFor(song) { const p = presetFor(song); const L = LAYOUTS[p] || (LAYOUTS[p] = JSON.parse(JSON.stringify(PRESETS[p]))); for (const k of Object.keys(PRESETS[p])) if (!L[k]) L[k] = JSON.parse(JSON.stringify(PRESETS[p][k])); return L; }
 
 // ============================================================== renderer
@@ -785,7 +792,7 @@ function drawLesson(c, r, song, S, st, t) {
     row(L.kind === 'chord' ? 'CHORD TONES' : L.kind === 'interval' ? 'INTERVAL' : 'FORMULA', L.degText, 80);
     row('NOTES', L.notesText, 142);
     row(L.kind ? 'SHAPE' : 'POSITION', L.posLabel || `POSITION ${L.pos} · FRETS ${P.lo}–${P.hi}`, 204);
-    const chN = S.ph === 'play' ? Math.floor(S.bi / L.barsPerChorus) : 0, step = Math.min(2, chN);
+    const chN = S.ph === 'play' ? Math.floor(S.bi / L.barsPerChorus) : 0, step = Math.min(L.steps.length - 1, chN);
     c.font = `400 17px ${FL}`; let y = 270;
     y = wrapText(c, L.fit, tx, y, tw, 21) + 4;
     c.font = `600 18px ${FL}`; c.fillStyle = st.film ? st.ink : (st.hi || st.ink);
@@ -795,7 +802,7 @@ function drawLesson(c, r, song, S, st, t) {
 }
 function drawInstr(c, r, song, S, st, t) {
   const ts = t - (S.lead ?? 0);
-  const lanes = song.tracks.filter(tr => tr.visible);
+  const lanes = song.tracks.filter(shown);
   if (!lanes.length) return;
   const gap = 8, lh = (r.h - gap * (lanes.length - 1)) / lanes.length;
   lanes.forEach((tr, i) => {
@@ -811,8 +818,17 @@ function drawInstr(c, r, song, S, st, t) {
     const area = { x: x + labW + 14, y: y + 6, w: w - labW - 26, h: lh - 12 };
     const act = notesIn(tr, ts - .25, ts + .001);
     if (tr.kind === 'drums') drawKit(c, area, act, ts, st);
+
     else if (tr.tuning && tr.kind !== 'keys') drawFretboard(c, area, tr, act, ts, st);
     else drawKeys(c, area, tr, act, ts, st);
+    if (tr.kind !== 'drums' && S.ph === 'play' && S.chord && S.chord !== 'N.C.' && area.h > 22) {   // chord being played, on top of the board
+      const fs2 = clamp(area.h * .5, 14, 30), lbl = niceName(S.chord), nx = S.next ? '→ ' + niceName(S.next) : '';
+      c.font = `${fs2}px ${FD}`; const w1 = c.measureText(lbl).width; c.font = `600 ${fs2 * .55}px ${FL}`; const w2 = nx ? c.measureText(nx).width + 12 : 0;
+      const bw = w1 + w2 + 22, bh = fs2 * 1.25, bx = area.x + area.w - bw - 4, by = area.y + 2;
+      c.globalAlpha = .9; c.fillStyle = st.ink; c.fillRect(bx, by, bw, bh); c.globalAlpha = 1;
+      c.fillStyle = st.paper; c.textAlign = 'left'; c.textBaseline = 'middle'; c.font = `${fs2}px ${FD}`; c.fillText(lbl, bx + 10, by + bh / 2 + 1);
+      if (nx) { c.font = `600 ${fs2 * .55}px ${FL}`; c.globalAlpha = .75; c.fillText(nx, bx + 10 + w1 + 12, by + bh / 2 + 1); c.globalAlpha = 1; }
+    }
     c.restore();
   });
 }
@@ -1133,7 +1149,7 @@ function renderSide() {
   $('audName').textContent = s.audioFile ? s.audioFile.name : 'none (synthesized band)'; $('audOff').value = s.audioOffset || 0; $('bAudDel').disabled = !s.audioFile;
   const L = layoutFor(s);
   $('panels').innerHTML = PANELS.map(([k, n]) => `<label class="chk"><input type="checkbox" data-p="${k}" ${L[k].on ? 'checked' : ''}> ${n}</label>`).join('');
-  $('tracks').innerHTML = s.tracks.map((t, i) => `<label class="chk"><input type="checkbox" data-t="${i}" ${t.visible ? 'checked' : ''}> ${esc(t.name)} <span class="note">(${t.kind}${t.tuning ? ', ' + t.tuning.length + ' strings' : ''}, ${t.notes.length} notes)</span></label>`).join('') || '—';
+  $('tracks').innerHTML = s.tracks.map((t, i) => `<div class="chk" style="flex-wrap:wrap"><label><input type="checkbox" data-t="${i}" ${t.visible ? 'checked' : ''}> Show</label> <label><input type="checkbox" data-p="${i}" ${t.play !== false ? 'checked' : ''}> Play</label> <b>${esc(t.name)}</b> <span class="note">(${t.role}, ${t.notes.length} notes)</span></div>`).join('') || '—';
   const nb = Math.min(s.bars.length, 400);
   $('chords').innerHTML = s.chords.slice(0, nb).map((c, i) => `<div><label for="cb${i}">Bar ${i + 1}</label><input type="text" id="cb${i}" data-b="${i}" value="${esc(c.map(x => x.name).join(' '))}"></div>`).join('') + (s.bars.length > nb ? `<p class="note" style="grid-column:1/-1">Showing the first ${nb} of ${s.bars.length} bars.</p>` : '');
   renderVoicings();
@@ -1159,7 +1175,10 @@ $('chords').addEventListener('change', e => {
   const nb = cur.bars[i].beats; cur.chords[i] = names.map((n, k) => ({ beat: Math.floor(k * nb / names.length), name: n }));
   renderVoicings(); drawPreview();
 });
-$('tracks').addEventListener('change', e => { const i = e.target.dataset.t; if (i == null || !cur) return; cur.tracks[+i].visible = e.target.checked; drawPreview(); });
+$('tracks').addEventListener('change', e => { if (!cur) return; const i = e.target.dataset.t, j = e.target.dataset.p; if (i != null) { cur.tracks[+i].visible = e.target.checked; drawPreview(); } if (j != null) { cur.tracks[+j].play = e.target.checked; stopPlay(); } });
+{ const roles = [['melody', 'Melody & demo'], ['comp', 'Rhythm (guitar/piano)'], ['bass', 'Bass'], ['pad', 'Pads & keys'], ['drums', 'Drums']];
+  $('inc').innerHTML = roles.map(([k, n]) => `<label class="chk"><input type="checkbox" data-r="${k}" ${INC[k] ? 'checked' : ''}> ${n}</label>`).join('');
+  $('inc').addEventListener('change', e => { const r = e.target.dataset.r; if (!r) return; INC[r] = e.target.checked; try { localStorage.setItem('ccs-inc', JSON.stringify(INC)); } catch (x) { } stopPlay(); if (cur) { renderSide(); drawPreview(); } }); }
 $('panels').addEventListener('change', e => { const k = e.target.dataset.p; if (!k || !cur) return; layoutFor(cur)[k].on = e.target.checked; saveLayouts(); buildOverlay(); drawPreview(); });
 $('lib').addEventListener('click', e => { const li = e.target.closest('li'); if (li) select(songs[+li.dataset.i]); });
 async function ensureFonts(key) { const st = STYLES[key] || STYLES.newsreel; try { await Promise.all([document.fonts.load(`80px ${st.fonts[0]}`), document.fonts.load(`600 20px ${st.fonts[1]}`), document.fonts.load(`400 20px ${st.fonts[1]}`)]); } catch (e) { } }
@@ -1416,7 +1435,7 @@ function loadGen(entry) {
   const song = { fileName: g.fileName, title: g.title, artist: g.artist, kind: 'gen', bars: [], sections: g.sections, tracks: [], bpm: g.bpm, key: g.key, lesson: g.lesson, libId: entry.id,
     presetChords: g.chords.map(bar => bar.map((n, i) => ({ beat: Math.floor(i * g.nb / bar.length), name: n }))), voice: g.voice || {} };
   for (let b = 0; b < g.chords.length; b++) song.bars.push({ t0: b * g.nb * spb, t1: (b + 1) * g.nb * spb, beats: g.nb, num: g.nb, den: 4 });
-  for (const td of g.tracks) song.tracks.push({ name: td.name, kind: td.kind, tuning: td.tuning, isDemo: td.isDemo, notes: g.notes.filter(n => n.ch === td.ch).map(n => ({ t: sec(n.tick), d: Math.max(.04, sec(n.dur)), m: n.m, v: n.vel, s: n.s, f: n.f })) });
+  for (const td of g.tracks) song.tracks.push({ name: td.name, kind: td.kind, tuning: td.tuning, isDemo: td.isDemo, chs: [td.ch], role: td.isDemo ? 'melody' : td.ch === 4 ? 'melody' : td.ch === 1 ? 'bass' : td.ch === 2 ? 'pad' : td.ch === 9 ? 'drums' : 'comp', notes: g.notes.filter(n => n.ch === td.ch).map(n => ({ t: sec(n.tick), d: Math.max(.04, sec(n.dur)), m: n.m, v: n.vel, s: n.s, f: n.f })) });
   const mf = new at.midi.MidiFile(); mf.division = PPQ; const tr = new at.midi.MidiTrack(); mf.tracks.push(tr);
   const ev = [new at.midi.TempoChangeEvent(0, Math.round(6e7 / g.bpm))];
   for (const c2 of g.channels) { ev.push(new at.midi.ProgramChangeEvent(0, 0, c2.ch, c2.prog)); ev.push(new at.midi.ControlChangeEvent(0, 0, c2.ch, 7, c2.vol)); ev.push(new at.midi.ControlChangeEvent(0, 0, c2.ch, 91, Math.min(127, c2.rev ?? 40))); }
@@ -1429,7 +1448,7 @@ function loadGen(entry) {
   song.keyInfo = g.keyInfo;
   return song;
 }
-const CAT_LABEL = { and: '500 Andalusian cadence songs', lesson: '500 scale lessons', blues: '500 blues progressions', bluegrass: '500 bluegrass progressions', jazz: '500 jazz progressions', interval: '500 interval lessons', chord: '500 chord lessons' };
+const CAT_LABEL = { xmas: '240 Christmas carols (public domain)', pattern: '500 melodic patterns through scales', and: '500 Andalusian cadence songs', lesson: '500 scale lessons', blues: '500 blues progressions', bluegrass: '500 bluegrass progressions', jazz: '500 jazz progressions', interval: '500 interval lessons', chord: '500 chord lessons' };
 const catOf = e => e.type === 'prog' ? e.cat : e.type;
 for (const [k, v] of Object.entries(CAT_LABEL)) { const o = document.createElement('option'); o.value = k; o.textContent = v; $('libCat').append(o); }
 function shownCat() { const c = $('libCat').value, q = $('libQ').value.trim().toLowerCase().split(/\s+/).filter(Boolean); return CATALOG.filter(e => catOf(e) === c && q.every(w => e.search.includes(w))); }
