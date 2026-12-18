@@ -1,5 +1,5 @@
 import { OPUSCAR_STYLES } from './styles.js';
-import { CATALOG, makeSong } from './library.js';
+import { CATALOG, makeSong, makeCustom, diatonic, transposeChord, BAND_LIST } from './library.js';
 // ============================================================== libraries
 const at = await import('../vendor/alphatab.core.mjs');
 at.Logger.logLevel = at.LogLevel.Error;
@@ -444,6 +444,7 @@ async function synthAudio(song, rate, onProg) {
   for (const t of song.tracks) if (played(t)) for (const c of t.chs || []) mute.delete(c);
   if (mute.size) { const out2 = new at.midi.MidiFile(); out2.division = midi.division; out2.format = midi.format; out2.tickShift = midi.tickShift; const t2 = new at.midi.MidiTrack(); out2.tracks.push(t2); t2.events = midi.events.filter(e => !((e instanceof at.midi.NoteOnEvent || e instanceof at.midi.NoteOffEvent) && mute.has(e.channel))); midi = out2; }
   midi = humanizeMidi(midi, SND.human / 100);
+  if (song.trans && song.kind !== 'gen') { const t2 = new Map(trans); for (let ch = 0; ch < 16; ch++) if (ch !== 9) t2.set(ch, (trans.get(ch) || 0) + song.trans); trans = t2; }
   const exp = synth.exportAudio(opt, midi, [], trans);
   const chunks = []; let n = 0, ch, k = 0;
   while ((ch = exp.render(2000))) { chunks.push(ch.samples); n += ch.samples.length; if (++k % 10 === 0) { onProg?.(ch.currentTime / ch.endTime); await tick(); } }
@@ -528,7 +529,7 @@ async function decodeFile(file, rate) {
   return { rate: buf.sampleRate, L: new Float32Array(L), R: new Float32Array(R) };
 }
 async function songAudio(song, rate = 48000) {
-  const want = $('useAudio').checked && song.audioFile ? 'file:' + song.audioFile.name + song.audioFile.size : 'synth:' + sndKey() + song.tracks.map(t => played(t) ? 1 : 0).join('');
+  const want = $('useAudio').checked && song.audioFile ? 'file:' + song.audioFile.name + song.audioFile.size : 'synth:' + sndKey() + song.tracks.map(t => played(t) ? 1 : 0).join('') + ':' + (song.trans || 0);
   if (song._audio && song._audioKind === want && song._audio.rate === rate) return song._audio;
   song._audio = null;
   status(want.startsWith('file') ? `Decoding ${song.audioFile.name}…` : 'Preparing the band…');
@@ -931,10 +932,21 @@ function drawKeys(c, a, tr, act, ts, st) {
   const lo = tr.lo, hi = tr.hi, isB = m => [1, 3, 6, 8, 10].includes(m % 12);
   const whites = []; for (let m = lo; m <= hi; m++) if (!isB(m)) whites.push(m);
   const ww = a.w / whites.length, on = new Map();
-  for (const n of act) { const end = n.t + n.d; const f = ts <= end ? 1 : 1 - (ts - end) / .25; if (f > 0) on.set(n.m, Math.max(on.get(n.m) || 0, f)); }
-  whites.forEach((m, i) => { const f = on.get(m) || 0; c.fillStyle = st.paper; c.fillRect(a.x + i * ww, a.y, ww, a.h); if (f) { c.fillStyle = st.ink; c.globalAlpha = f; c.fillRect(a.x + i * ww + 1, a.y, ww - 2, a.h); c.globalAlpha = 1; } c.strokeStyle = st.ink; c.lineWidth = 1; c.strokeRect(a.x + i * ww, a.y, ww, a.h); });
+  for (const n of act) { const end = n.t + n.d; const f = ts <= end ? 1 : 1 - (ts - end) / .25; const age = ts - n.t; if (f > 0) { const o = on.get(n.m); if (!o || f > o.f || age < o.age) on.set(n.m, { f: Math.max(f, o?.f || 0), age: Math.min(age, o?.age ?? 9) }); } }
+  const lit = st.film || st.fam === 'pixel' ? '#f0b429' : (st.hi && st.hi !== st.ink ? st.hi : (st.accent || '#f0b429'));
+  whites.forEach((m, i) => {
+    const x = a.x + i * ww, o = on.get(m), press = o ? o.f : 0;
+    c.fillStyle = st.paper; c.fillRect(x, a.y, ww, a.h);
+    if (press) { c.globalAlpha = press; c.fillStyle = lit; c.fillRect(x + 1, a.y + 2, ww - 2, a.h - 2); if (o.age < .12) { c.globalAlpha = 1 - o.age / .12; c.fillStyle = '#fff'; c.fillRect(x + 1, a.y + a.h * .55, ww - 2, a.h * .45); } c.globalAlpha = 1; }
+    c.strokeStyle = st.ink; c.lineWidth = 1; c.strokeRect(x, a.y, ww, a.h);
+  });
   let wi = 0;
-  for (let m = lo; m <= hi; m++) { if (!isB(m)) { wi++; continue; } const f = on.get(m) || 0; const x = a.x + wi * ww - ww * .3; c.fillStyle = st.ink; c.fillRect(x, a.y, ww * .6, a.h * .6); if (f) { c.fillStyle = st.mid; c.globalAlpha = f; c.fillRect(x + 2, a.y, ww * .6 - 4, a.h * .6 - 3); c.globalAlpha = 1; } }
+  for (let m = lo; m <= hi; m++) {
+    if (!isB(m)) { wi++; continue; }
+    const o = on.get(m), x = a.x + wi * ww - ww * .3, bh = a.h * .6;
+    c.fillStyle = st.ink; c.fillRect(x, a.y, ww * .6, bh);
+    if (o) { c.globalAlpha = o.f; c.fillStyle = lit; c.fillRect(x + 1.5, a.y + 2, ww * .6 - 3, bh - 3); c.globalAlpha = 1; }
+  }
   if (OV) {                                    // lesson notes on the keyboard
     const r = clamp(ww * .22, 2.5, 6); let w2 = 0;
     for (let m = lo; m <= hi; m++) {
@@ -1161,6 +1173,7 @@ function select(s) {
 }
 function renderSide() {
   const s = cur; if (!s) return;
+  $('trans').value = String(s.trans || 0);
   if ($('bTitle')) { $('bTitle').value = s.titleOv || ''; $('bSub').value = s.subOv || ''; }
   $('audName').textContent = s.audioFile ? s.audioFile.name : 'none (synthesized band)'; $('audOff').value = s.audioOffset || 0; $('bAudDel').disabled = !s.audioFile;
   const L = layoutFor(s);
@@ -1446,9 +1459,10 @@ $('audOff').onchange = () => { if (!cur) return; cur.audioOffset = +$('audOff').
 
 
 // ============================================================== built-in library (generated songs and lessons)
-function loadGen(entry) {
-  const g = makeSong(entry, shapesFor), spb = 60 / g.bpm, PPQ = 480, sec = tk => tk / PPQ * spb;
-  const song = { fileName: g.fileName, title: g.title, artist: g.artist, kind: 'gen', bars: [], sections: g.sections, tracks: [], bpm: g.bpm, key: g.key, lesson: g.lesson, libId: entry.id,
+function loadGen(entry) { const g = makeSong(entry, shapesFor); const s2 = songFromGen(g); s2.libId = entry.id; s2.entry = entry; return s2; }
+function songFromGen(g) {
+  const spb = 60 / g.bpm, PPQ = 480, sec = tk => tk / PPQ * spb;
+  const song = { fileName: g.fileName, title: g.title, artist: g.artist, kind: 'gen', bars: [], sections: g.sections, tracks: [], bpm: g.bpm, key: g.key, lesson: g.lesson,
     presetChords: g.chords.map(bar => bar.map((n, i) => ({ beat: Math.floor(i * g.nb / bar.length), name: n }))), voice: g.voice || {} };
   for (let b = 0; b < g.chords.length; b++) song.bars.push({ t0: b * g.nb * spb, t1: (b + 1) * g.nb * spb, beats: g.nb, num: g.nb, den: 4 });
   for (const td of g.tracks) song.tracks.push({ name: td.name, kind: td.kind, tuning: td.tuning, isDemo: td.isDemo, chs: [td.ch], role: td.isDemo ? 'melody' : td.ch === 4 ? 'melody' : td.ch === 1 ? 'bass' : td.ch === 2 ? 'pad' : td.ch === 9 ? 'drums' : 'comp', notes: g.notes.filter(n => n.ch === td.ch).map(n => ({ t: sec(n.tick), d: Math.max(.04, sec(n.dur)), m: n.m, v: n.vel, s: n.s, f: n.f })) });
@@ -1508,6 +1522,102 @@ renderCat();
   $('bSub').oninput = () => { if (cur) { cur.subOv = $('bSub').value; drawPreview(); } };
   $('bBoardReset').onclick = () => { Object.assign(BOARD, BOARD_DEF); try { localStorage.removeItem('ccs-board'); } catch (e) { } location.reload(); };
 }
+
+// ============================================================== transpose
+const MAJS = [7, 2, 9, 4, 11, 6], MINS = [9, 4, 11, 6, 1, 8];
+function transposeSong(s, t) {
+  if (s.entry || s.custom) {
+    let s2;
+    if (s.custom) s2 = songFromGen(makeCustom({ ...s.custom, trans: t }, shapesFor));
+    else { const e = s.entry, pc = ((e.pc + t) % 12 + 12) % 12, e2 = { ...e, pc, sharps: (e.minor ? MINS : MAJS).includes(pc) }; if (e.type === 'xmas') e2.sh = e.sh + t; s2 = songFromGen(makeSong(e2, shapesFor)); s2.libId = e.id; }
+    Object.assign(s2, { entry: s.entry, custom: s.custom, baseTitle: s.baseTitle || s.title, id: s.id, trans: t });
+    if (t) s2.title = `${s2.baseTitle} (transposed ${t > 0 ? '+' : ''}${t})`; else s2.title = s2.baseTitle;
+    songs[s.id] = s2; return s2;
+  }
+  // imported MIDI / Guitar Pro: shift notes, frets and chords; the synth is transposed per channel
+  const d = t - (s.trans || 0); if (!d) return s;
+  for (const tr of s.tracks) if (tr.kind !== 'drums') for (const n of tr.notes) { n.m += d; if (n.f != null) { n.f += d; if (n.f < 0) n.f += 12; if (n.f > 24) n.f -= 12; } }
+  const sharps = s.keyInfo.sharps;
+  s.chords = s.chords.map(b => b.map(x => ({ ...x, name: x.name === 'N.C.' ? x.name : transposeChord(x.name, d, sharps) })));
+  s.key = { pc: ((s.key.pc + d) % 12 + 12) % 12, minor: s.key.minor }; const ki = keyInfo(s.key); s.keyInfo = { ...ki, label: ki.label };
+  s.trans = t; s._audio = null; s._audioKind = null;
+  return s;
+}
+$('trans').innerHTML = Array.from({ length: 13 }, (_, i) => i - 6).map(v => `<option value="${v}" ${v === 0 ? 'selected' : ''}>${v > 0 ? '+' : ''}${v} semitone${Math.abs(v) === 1 ? '' : 's'}</option>`).join('');
+$('trans').onchange = () => { if (!cur) return; stopPlay(); const s2 = transposeSong(cur, +$('trans').value); select(s2); };
+$('bTransAll').onclick = async () => { stopPlay(); const t = +$('trans').value; for (let i = 0; i < songs.length; i++) { transposeSong(songs[i], t); if (i % 10 === 0) { status(`Transposing ${i + 1} of ${songs.length}…`); await tick(); } } status(`Transposed ${songs.length} songs by ${t}.`); if (cur) select(songs[cur.id]); };
+
+// ============================================================== progression builder (a small DAW for chord progressions)
+const NOTE_KEYS = ['C', 'C#', 'D', 'Eb', 'E', 'F', 'F#', 'G', 'Ab', 'A', 'Bb', 'B'];
+const BLD_DEF = () => ({ title: 'My progression', pc: 9, minor: true, band: 'rumba', bpm: 110, sections: [{ name: 'Intro', bars: ['Am', 'G', 'F', 'E'], reps: 1, sparse: true, melody: false }, { name: 'Verse', bars: ['Am', 'G', 'F', 'E7'], reps: 2, melody: true, sparse: false }, { name: 'Chorus', bars: ['F', 'G', 'Am', 'Am'], reps: 2, melody: true, sparse: false }] });
+let BLD = BLD_DEF(), MYP = {}, focusCell = null;
+try { BLD = JSON.parse(localStorage.getItem('ccs-builder')) || BLD; MYP = JSON.parse(localStorage.getItem('ccs-myprogs') || '{}'); } catch (e) { }
+const saveB = () => { try { localStorage.setItem('ccs-builder', JSON.stringify(BLD)); localStorage.setItem('ccs-myprogs', JSON.stringify(MYP)); } catch (e) { } };
+$('bKey').innerHTML = NOTE_KEYS.map((k, i) => `<option value="${i}">${k}</option>`).join('');
+$('bBand').innerHTML = BAND_LIST.map(b => `<option value="${b.id}">${esc(b.name)}${b.nb === 3 ? ' (3/4)' : ''}</option>`).join('');
+function renderMy() { $('bMy').innerHTML = '<option value="">My progressions…</option>' + Object.keys(MYP).sort().map(k => `<option>${esc(k)}</option>`).join(''); }
+function renderBuilder() {
+  $('bTitleB').value = BLD.title; $('bKey').value = BLD.pc; $('bMode').value = BLD.minor ? 'minor' : 'major'; $('bBand').value = BLD.band; $('bBpm').value = BLD.bpm;
+  const sharps = (BLD.minor ? MINS : MAJS).includes(BLD.pc);
+  $('palette').innerHTML = diatonic(BLD.pc, BLD.minor, sharps).map(c => `<button data-ch="${esc(c)}">${esc(niceName(c))}</button>`).join('') + '<button data-ch="">Clear bar</button>';
+  $('lanes').innerHTML = BLD.sections.map((sec, i) => `<div class="lane" data-s="${i}">
+    <div class="lhead"><input type="text" value="${esc(sec.name)}" data-f="name" aria-label="Section name">
+      <label>×<input type="number" min="1" max="16" value="${sec.reps}" data-f="reps" aria-label="Repeats"></label>
+      <label><input type="checkbox" data-f="melody" ${sec.melody ? 'checked' : ''}> Melody</label>
+      <label><input type="checkbox" data-f="sparse" ${sec.sparse ? 'checked' : ''}> Sparse</label>
+      <span class="lbtns"><button data-a="up" aria-label="Move up">↑</button><button data-a="dup">Duplicate</button><button data-a="del">Delete</button></span></div>
+    <div class="cells">${sec.bars.map((b, j) => `<input class="cell" type="text" value="${esc(b)}" data-b="${j}" aria-label="Bar ${j + 1}" placeholder="—">`).join('')}<button data-a="addbar">+ bar</button><button data-a="delbar">− bar</button></div></div>`).join('');
+  saveB();
+}
+renderMy(); renderBuilder();
+$('lanes').addEventListener('focusin', e => { if (e.target.classList.contains('cell')) focusCell = [+e.target.closest('.lane').dataset.s, +e.target.dataset.b]; });
+$('lanes').addEventListener('input', e => {
+  const ln = e.target.closest('.lane'); if (!ln) return; const sec = BLD.sections[+ln.dataset.s];
+  if (e.target.classList.contains('cell')) sec.bars[+e.target.dataset.b] = e.target.value;
+  else if (e.target.dataset.f === 'name') sec.name = e.target.value;
+  else if (e.target.dataset.f === 'reps') sec.reps = Math.max(1, Math.min(16, +e.target.value || 1));
+  else if (e.target.dataset.f) sec[e.target.dataset.f] = e.target.checked;
+  saveB();
+});
+$('lanes').addEventListener('change', e => { if (e.target.type === 'checkbox') { const sec = BLD.sections[+e.target.closest('.lane').dataset.s]; sec[e.target.dataset.f] = e.target.checked; saveB(); } });
+$('lanes').addEventListener('click', e => {
+  const a = e.target.dataset.a; if (!a) return; const i = +e.target.closest('.lane').dataset.s, sec = BLD.sections[i];
+  if (a === 'addbar') sec.bars.push(sec.bars.at(-1) || ''); else if (a === 'delbar' && sec.bars.length > 1) sec.bars.pop();
+  else if (a === 'del') BLD.sections.splice(i, 1); else if (a === 'dup') BLD.sections.splice(i + 1, 0, JSON.parse(JSON.stringify(sec)));
+  else if (a === 'up' && i > 0) [BLD.sections[i - 1], BLD.sections[i]] = [BLD.sections[i], BLD.sections[i - 1]];
+  renderBuilder();
+});
+$('palette').addEventListener('click', e => {
+  const c = e.target.dataset.ch; if (c == null) return;
+  if (!focusCell) focusCell = [0, 0];
+  const [si, bi] = focusCell, sec = BLD.sections[si]; if (!sec) return;
+  const cur2 = (sec.bars[bi] || '').trim().split(/\s+/).filter(Boolean);
+  sec.bars[bi] = c === '' ? '' : (cur2.length >= 2 ? c : [...cur2, c].join(' '));
+  if (c !== '' && cur2.length >= 1) { if (bi + 1 >= sec.bars.length) sec.bars.push(''); focusCell = [si, bi + 1]; }
+  renderBuilder(); const el = document.querySelector(`.lane[data-s="${focusCell[0]}"] .cell[data-b="${focusCell[1]}"]`); el?.focus();
+});
+$('bTitleB').oninput = () => { BLD.title = $('bTitleB').value; saveB(); };
+$('bKey').onchange = () => { const old = BLD.pc, nw = +$('bKey').value, d = nw - old, sharps = (BLD.minor ? MINS : MAJS).includes(nw); BLD.sections.forEach(sec => { sec.bars = sec.bars.map(b => b.trim().split(/\s+/).filter(Boolean).map(c => parseChord(c) ? transposeChord(c, d, sharps) : c).join(' ')); }); BLD.pc = nw; renderBuilder(); };
+$('bMode').onchange = () => { BLD.minor = $('bMode').value === 'minor'; renderBuilder(); };
+$('bBand').onchange = () => { BLD.band = $('bBand').value; saveB(); };
+$('bBpm').onchange = () => { BLD.bpm = Math.max(40, Math.min(240, +$('bBpm').value || 100)); saveB(); };
+$('bAddSec').onclick = () => { BLD.sections.push({ name: 'Section ' + (BLD.sections.length + 1), bars: ['', '', '', ''], reps: 1, melody: true, sparse: false }); renderBuilder(); };
+$('bNew').onclick = () => { BLD = BLD_DEF(); renderBuilder(); };
+$('bBuild').onclick = () => {
+  const bad = []; BLD.sections.forEach(sec => sec.bars.forEach((b, j) => b.trim().split(/\s+/).filter(Boolean).forEach(c => { if (!parseChord(c)) bad.push(`${sec.name} bar ${j + 1}: "${c}"`); })));
+  if (bad.length) { status('Unknown chord name(s): ' + bad.slice(0, 4).join(', ') + '. Use names like C, Am, G7, Fmaj7, Bm7b5, Dsus4.'); return; }
+  try {
+    const d = JSON.parse(JSON.stringify(BLD)), s2 = songFromGen(makeCustom(d, shapesFor));
+    s2.custom = d; s2.baseTitle = s2.title; s2.id = songs.length; songs.push(s2); renderLib(); select(s2); status(`Built "${s2.title}". Press Play, or Export MP4.`);
+    $('view').scrollIntoView({ behavior: 'smooth', block: 'start' });
+  } catch (e) { status('Could not build: ' + e.message); }
+};
+$('bSaveMy').onclick = () => { const n = (BLD.title || 'My progression').trim(); MYP[n] = JSON.parse(JSON.stringify(BLD)); saveB(); renderMy(); $('bMy').value = n; status(`Saved "${n}" in this browser.`); };
+$('bMy').onchange = () => { const n = $('bMy').value; if (n && MYP[n]) { BLD = JSON.parse(JSON.stringify(MYP[n])); renderBuilder(); } };
+$('bDelMy').onclick = () => { const n = $('bMy').value; if (n && MYP[n]) { delete MYP[n]; saveB(); renderMy(); status(`Deleted "${n}".`); } };
+$('bExportJ').onclick = async () => { const data = JSON.stringify({ app: 'chord-chart-studio', progressions: Object.keys(MYP).length ? MYP : { [BLD.title]: BLD } }, null, 1); try { await saveFile('my-progressions.json', new Blob([data], { type: 'application/json' })); } catch (e) { status('Export failed: ' + (e.message || e.code)); } };
+$('bImportJ').onclick = () => $('inJ').click();
+$('inJ').onchange = async e => { const f = e.target.files[0]; e.target.value = ''; if (!f) return; try { const j = JSON.parse(await f.text()); const P = j.progressions || { [j.title || 'Imported']: j }; Object.assign(MYP, P); saveB(); renderMy(); const first = Object.keys(P)[0]; BLD = JSON.parse(JSON.stringify(P[first])); renderBuilder(); status(`Imported ${Object.keys(P).length} progression(s).`); } catch (x) { status('That file is not a progressions JSON.'); } };
 
 // reset all (two clicks: the page cannot show confirm dialogs)
 { let armed = 0; $('bReset2').onclick = () => {

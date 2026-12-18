@@ -597,3 +597,29 @@ export function makeSong(e, shapesFor, ptArg) {
   return generate({ title: e.title, artist: `Scale lesson · ${band.name} backing`, fileName: PT ? `Pattern ${String(e.n).padStart(3, '0')} - ${PT[0]} ${k} ${sc.name} position ${e.pos}.gen` : `Lesson ${String(e.n).padStart(3, '0')} - ${k} ${sc.name} position ${e.pos}.gen`, bpm: e.bpm, band, sections: secs,
     keyInfo: { label: `${k} ${sc.name.toUpperCase()}`, scale: lesson.notesText, sharps }, key: { pc: e.pc, minor: sc.minor }, lesson, seed: 5000 + e.n, shapesFor });
 }
+
+
+// ------------------------------------------------------------------ user progressions (progression builder) and transposition
+export const BAND_LIST = Object.entries(BANDS).map(([id, b]) => ({ id, name: b.name, nb: b.nb || 4 }));
+export function transposeChord(name, semis, sharps) { const m = /^([A-G][#b]?)(.*)$/.exec(name); if (!m) return name; const sl = m[2].indexOf('/'); let q = m[2], bass = ''; if (sl >= 0) { bass = '/' + nm(PC[q.slice(sl + 1)] + semis, '', sharps); q = q.slice(0, sl); } return nm(PC[m[1]] + semis, q, sharps) + bass; }
+export function diatonic(pc, minor, sharps) {
+  const deg = minor ? [[0, 'm'], [2, 'm7b5'], [3, ''], [5, 'm'], [7, '7'], [8, ''], [10, ''], [0, 'm7'], [5, 'm7'], [7, ''], [3, 'maj7'], [8, 'maj7']]
+    : [[0, ''], [2, 'm'], [4, 'm'], [5, ''], [7, ''], [9, 'm'], [11, 'm7b5'], [0, 'maj7'], [2, 'm7'], [7, '7'], [5, 'maj7'], [10, ''], [0, '7'], [5, '7']];
+  return deg.map(([i, q]) => nm(pc + i, q, sharps));
+}
+export function makeCustom(d, shapesFor) {
+  const band = BANDS[d.band] || BANDS.ballad, nb = band.nb || 4, sharps = d.minor ? minorSharps(d.pc) : [7, 2, 9, 4, 11, 6].includes(d.pc);
+  const shift = d.trans || 0, kpc = ((d.pc + shift) % 12 + 12) % 12, sh2 = d.minor ? minorSharps(kpc) : [7, 2, 9, 4, 11, 6].includes(kpc);
+  const secs = [];
+  for (const [i, sec] of d.sections.entries()) {
+    const bars = sec.bars.map(b => b.trim().split(/\s+/).filter(Boolean).map(c => shift ? transposeChord(c, shift, sh2) : c)).filter(b => b.length);
+    if (!bars.length) continue;
+    const mel = sec.melody ? genMelody(bars, kpc, d.minor, 4100 + i * 31 + d.title.length, nb) : null;
+    for (let r = 0; r < Math.max(1, sec.reps || 1); r++) secs.push({ name: (sec.name || 'SECTION').toUpperCase() + (sec.reps > 1 ? ` ${r + 1}/${sec.reps}` : ''), bars, mel, crash: i > 0 || r > 0, sparse: !!sec.sparse, dyn: sec.sparse ? .8 : 1 });
+  }
+  if (!secs.length) throw new Error('Add at least one bar with a chord.');
+  secs.push({ name: 'END', bars: [[secs.at(-1).bars.at(-1).at(-1)]], final: true });
+  const dd = sh2 ? SH : FLT, k = pretty(dd[kpc]);
+  return generate({ title: d.title || 'My progression', artist: `My progression · ${band.name} · ${k} ${d.minor ? 'minor' : 'major'}`, fileName: `${(d.title || 'My progression').replace(/[^\p{L}\p{N} ._-]+/gu, ' ')}.gen`, bpm: d.bpm || 100, band, sections: secs,
+    keyInfo: { label: `${k} ${d.minor ? 'MINOR' : 'MAJOR'}`, scale: (d.minor ? NMIN : MAJ).map(i => pretty(dd[(kpc + i) % 12])).join('  '), sharps: sh2 }, key: { pc: kpc, minor: d.minor }, seed: 41000 + (d.title || '').length, shapesFor });
+}

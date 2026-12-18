@@ -52,6 +52,9 @@
   <div class="row">
     <select id="style" aria-label="Style"></select>
   </div>
+  <h2>Transpose</h2>
+  <div class="row"><select id="trans" aria-label="Transpose this song"></select><button id="bTransAll">Apply to all in list</button></div>
+  <p class="note">Library songs and your progressions are rebuilt in the new key. Imported MIDI/Guitar Pro shift their notes, chords and synthesized sound (an attached MP3 is not shifted).</p>
   <h2>Board</h2>
   <div id="board"></div>
   <h2>Layout</h2>
@@ -102,6 +105,26 @@
   <p class="note">Encoding runs in your browser (WebCodecs: Chrome, Edge, Safari 17+, recent Firefox). Long pieces take a few minutes.</p>
 </aside>
 </main>
+<section class="builder" id="builder">
+  <h2 style="font:400 26px Limelight,serif;color:var(--ink);margin:0 0 8px">Progression builder</h2>
+  <p class="note">Map your own progression: each row is a section, each box is a bar. Click a box, then click chords in the palette (two chords split the bar), or type names like C, Am, G7, Fmaj7, Bm7b5. Then <b>Build &amp; preview</b> and export it like any song.</p>
+  <div class="row">
+    <input type="text" id="bTitleB" aria-label="Progression title" style="flex:1;min-width:180px">
+    <label for="bKey">Key</label><select id="bKey"></select>
+    <select id="bMode" aria-label="Major or minor"><option value="major">major</option><option value="minor">minor</option></select>
+    <label for="bBand">Style</label><select id="bBand"></select>
+    <label for="bBpm">BPM</label><input type="number" id="bBpm" min="40" max="240" style="width:90px">
+  </div>
+  <div class="row" id="palette"></div>
+  <div id="lanes"></div>
+  <div class="row">
+    <button id="bAddSec">+ Section</button><button id="bNew">New</button>
+    <button id="bBuild" class="pri">Build &amp; preview</button>
+    <select id="bMy" aria-label="My progressions"></select><button id="bSaveMy">Save</button><button id="bDelMy">Delete</button>
+    <button id="bExportJ">Export JSON</button><button id="bImportJ">Import JSON</button>
+    <input type="file" id="inJ" accept=".json" hidden>
+  </div>
+</section>
 
 <script type="module" src="js/app.js"></script>
 </body>
