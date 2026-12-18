@@ -553,7 +553,7 @@ const PANELS = [['masthead', 'Masthead'], ['grid', 'Chord grid'], ['now', 'Now p
 const PRESETS = {
   chart: { masthead: { x: 50, y: 110, w: 1380, h: 180, on: true }, grid: { x: 50, y: 290, w: 1380, h: 450, on: true }, now: { x: 50, y: 770, w: 590, h: 280, on: true }, next: { x: 670, y: 770, w: 760, h: 280, on: true }, place: { x: 48, y: 56, w: 420, h: 58, on: true }, instr: { x: 50, y: 620, w: 1380, h: 440, on: false } },
   band: { masthead: { x: 50, y: 74, w: 1380, h: 126, on: true }, grid: { x: 50, y: 204, w: 1380, h: 214, on: true }, now: { x: 50, y: 432, w: 418, h: 198, on: true }, next: { x: 492, y: 432, w: 562, h: 198, on: true }, place: { x: 48, y: 12, w: 420, h: 58, on: true }, instr: { x: 50, y: 646, w: 1380, h: 420, on: true } },
-  lesson: { masthead: { x: 50, y: 74, w: 1380, h: 126, on: true }, grid: { x: 50, y: 204, w: 1380, h: 214, on: true }, now: { x: 50, y: 432, w: 418, h: 198, on: true }, next: { x: 492, y: 432, w: 562, h: 198, on: true }, place: { x: 48, y: 12, w: 420, h: 58, on: true }, instr: { x: 1070, y: 432, w: 360, h: 198, on: false }, lesson: { x: 50, y: 646, w: 1380, h: 420, on: true } },
+  lesson: { masthead: { x: 50, y: 74, w: 1380, h: 120, on: true }, grid: { x: 50, y: 198, w: 1380, h: 100, on: true }, now: { x: 50, y: 310, w: 330, h: 156, on: true }, next: { x: 398, y: 310, w: 444, h: 156, on: true }, place: { x: 48, y: 12, w: 420, h: 58, on: true }, lesson: { x: 50, y: 476, w: 1380, h: 330, on: true }, instr: { x: 50, y: 818, w: 1380, h: 248, on: true } },
   instr: { masthead: { x: 50, y: 74, w: 1380, h: 126, on: true }, grid: { x: 50, y: 204, w: 1380, h: 120, on: false }, now: { x: 50, y: 210, w: 300, h: 142, on: true }, next: { x: 370, y: 210, w: 404, h: 142, on: true }, place: { x: 48, y: 12, w: 420, h: 58, on: true }, instr: { x: 50, y: 370, w: 1380, h: 690, on: true } },
 };
 let LAYOUTS = {}; try { LAYOUTS = JSON.parse(localStorage.getItem('ccs-layouts') || '{}'); } catch (e) { LAYOUTS = {}; }
@@ -865,6 +865,15 @@ function drawFretboard(c, a, tr, act, ts, st) {
   for (let s = 0; s < S; s++) c.fillText(NOTE_N[tr.tuning[s] % 12], a.x + tw / 2, sy(s) + .5);
   // fret numbers under the board
   if (showNums) { c.fillStyle = st.ink; c.font = `600 10px ${FL}`; c.textBaseline = 'top'; for (const f of [3, 5, 7, 9, 12, 15, 17, 19, 21, 24]) if (f <= F) c.fillText(String(f), (fx(f) + fx(f - 1)) / 2, bot + 2); }
+  if (OV && !tr.isDemo) {                      // lesson notes on every fretboard
+    const rr = clamp((bot - top) / S * .26, 3, 7);
+    for (let s = 0; s < S; s++) for (let f = 0; f <= F; f++) {
+      const pc = (tr.tuning[s] + f) % 12; if (!OV.set.has(pc)) continue;
+      const xx = f === 0 ? x0 + nutW / 2 : (fx(f) + fx(f - 1)) / 2, yy = sy(s);
+      c.lineWidth = 1.6; c.strokeStyle = pc === OV.root ? (mono ? '#ffffff' : (st.accent || '#d33')) : 'rgba(243,239,230,.65)';
+      c.beginPath(); c.arc(xx, yy, rr, 0, TAU); if (pc === OV.root) { c.fillStyle = c.strokeStyle; c.fill(); } else c.stroke();
+    }
+  }
   // played notes
   const rad = clamp((bot - top) / S * .46, 6, 14);
   const dotFill = mono ? '#f4f1ea' : (st.accent || '#d33'), dotText = mono ? '#1d1d1d' : '#fff';
@@ -904,6 +913,15 @@ function drawKeys(c, a, tr, act, ts, st) {
   whites.forEach((m, i) => { const f = on.get(m) || 0; c.fillStyle = st.paper; c.fillRect(a.x + i * ww, a.y, ww, a.h); if (f) { c.fillStyle = st.ink; c.globalAlpha = f; c.fillRect(a.x + i * ww + 1, a.y, ww - 2, a.h); c.globalAlpha = 1; } c.strokeStyle = st.ink; c.lineWidth = 1; c.strokeRect(a.x + i * ww, a.y, ww, a.h); });
   let wi = 0;
   for (let m = lo; m <= hi; m++) { if (!isB(m)) { wi++; continue; } const f = on.get(m) || 0; const x = a.x + wi * ww - ww * .3; c.fillStyle = st.ink; c.fillRect(x, a.y, ww * .6, a.h * .6); if (f) { c.fillStyle = st.mid; c.globalAlpha = f; c.fillRect(x + 2, a.y, ww * .6 - 4, a.h * .6 - 3); c.globalAlpha = 1; } }
+  if (OV) {                                    // lesson notes on the keyboard
+    const r = clamp(ww * .22, 2.5, 6); let w2 = 0;
+    for (let m = lo; m <= hi; m++) {
+      const black = isB(m), x = black ? a.x + w2 * ww : a.x + w2 * ww + ww / 2, y = black ? a.y + a.h * .6 - r - 3 : a.y + a.h - r - 4;
+      if (!black) w2++;
+      if (!OV.set.has(m % 12)) continue;
+      c.beginPath(); c.arc(x, y, r, 0, TAU); c.fillStyle = m % 12 === OV.root ? (st.film ? st.ink : (st.accent || '#d33')) : (black ? st.paper : st.mid); c.fill();
+    }
+  }
 }
 
 function filmLook(c, t) {
@@ -986,7 +1004,9 @@ function drawCardIdent(c, t, st, song, TL) {
   c.restore();
 }
 
+let OV = null;
 function render(song, t, opts) {
+  OV = song.lesson ? { set: new Set(song.lesson.iv.map(i => (song.lesson.rootPc + i) % 12)), root: song.lesson.rootPc } : null;
   const st = STYLES[opts.style] || STYLES.newsreel, TL = opts.TL, L = opts.layout;
   FD = st.fonts[0] + ', serif'; FL = st.fonts[1] + ', sans-serif';
   const S = stateAt(song, t, TL); S.lead = TL.lead;
